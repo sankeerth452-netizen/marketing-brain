@@ -1,0 +1,23 @@
+# Local Postgres for Marketing Brain: `npm run db:up` starts it, `npm run db:down` stops it.
+# Two databases: mb_dev (what `npm run dev` uses) and mb_test (wiped by the tests).
+# Port 54330 so it never clashes with other projects' Postgres on this machine.
+name: marketing-brain
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mb
+      POSTGRES_PASSWORD: mb
+      POSTGRES_DB: mb_dev
+    ports:
+      - "127.0.0.1:54330:5432"
+    volumes:
+      - mb-pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mb -d mb_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  mb-pgdata:

@@ -1,0 +1,209 @@
+// Marketing Brain data model: the base (who belongs where, and channel updates).
+// Rule: every table holding brand data carries brandId, and only src/lib/data/ queries those tables.
+// Extra database rules that Prisma cannot express (CHECK constraints) live in the migration SQL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Brand staff have no agency; agency staff always do (enforced by a CHECK constraint).
+enum Role {
+  brand_lead
+  brand_member
+  agency_lead
+  agency_member
+}
+
+enum FinanceAccess {
+  none
+  view
+  edit
+}
+
+/// Who can see a record. agency_private: that agency only, until it shares it.
+/// brand_shared: everyone on the brand. finance_restricted: people with finance access
+/// (brand staff see all of it; agency staff only their own agency's).
+enum Scope {
+  agency_private
+  brand_shared
+  finance_restricted
+}
+
+enum UpdateKind {
+  planned
+  live
+  question
+  test
+  result
+  caveat
+  signal
+}
+
+enum TokenPurpose {
+  sign_in
+  invite
+}
+
+model Brand {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  name           String
+  timezone       String   @default("Australia/Sydney")
+  staleAfterDays Int      @default(14)
+  createdAt      DateTime @default(now())
+
+  memberships  Membership[]
+  channels     Channel[]
+  appointments Appointment[]
+  updates      Update[]
+  auditEvents  AuditEvent[]
+}
+
+model Agency {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  memberships  Membership[]
+  appointments Appointment[]
+  updates      Update[]
+}
+
+model User {
+  id             String    @id @default(cuid())
+  /// Always stored lower-case.
+  email          String    @unique
+  name           String
+  disabledAt     DateTime?
+  /// Bumped to sign someone out everywhere.
+  sessionVersion Int       @default(1)
+  lastSignInAt   DateTime?
+  createdAt      DateTime  @default(now())
+
+  memberships Membership[] @relation("MemberUser")
+  invited     Membership[] @relation("MemberInvitedBy")
+  loginTokens LoginToken[]
+  updates     Update[]
+}
+
+/// One person's access to one brand. Read on every request, so revoking takes effect on the next click.
+model Membership {
+  id            String        @id @default(cuid())
+  userId        String
+  brandId       String
+  agencyId      String?
+  role          Role
+  financeAccess FinanceAccess @default(none)
+  invitedById   String?
+  createdAt     DateTime      @default(now())
+  revokedAt     DateTime?
+
+  user      User    @relation("MemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  brand     Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  agency    Agency? @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  invitedBy User?   @relation("MemberInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, brandId])
+  @@index([brandId])
+}
+
+model Channel {
+  id        String @id @default(cuid())
+  brandId   String
+  /// Short code used in addresses, e.g. "seo".
+  slug      String
+  name      String
+  sortOrder Int    @default(0)
+
+  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+  updates      Update[]
+
+  @@unique([brandId, slug])
+}
+
+/// Which agency covers which channel, and for how long. An agency's staff can reach a brand
+/// only while the agency has a current appointment there.
+model Appointment {
+  id        String    @id @default(cuid())
+  brandId   String
+  agencyId  String
+  channelId String
+  startsOn  DateTime  @db.Date
+  endsOn    DateTime? @db.Date
+  createdAt DateTime  @default(now())
+
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, agencyId])
+}
+
+/// Sign-in and invitation links. Only a hash of the token is stored; each one works once.
+model LoginToken {
+  id        String       @id @default(cuid())
+  userId    String
+  tokenHash String       @unique
+  purpose   TokenPurpose
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A dated channel update or finding.
+model Update {
+  id         String     @id @default(cuid())
+  brandId    String
+  /// The agency that posted it; empty when brand staff posted it.
+  agencyId   String?
+  channelId  String
+  kind       UpdateKind
+  scope      Scope
+  title      String
+  body       String
+  observedOn DateTime   @db.Date
+  sourceRef  String
+  sourceUrl  String?
+  ownerId    String
+  /// "manual" for posts from the app; later "brand_assistant" for imported signals.
+  origin     String     @default("manual")
+  /// For manual posts, the form's one-time key; for imports, the source's own ID. Makes repeats harmless.
+  externalId String?
+  sharedAt   DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  agency  Agency? @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  owner   User    @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@unique([brandId, origin, externalId])
+  @@index([brandId, scope, observedOn])
+}
+
+/// Who did what, and when.
+model AuditEvent {
+  id         String   @id @default(cuid())
+  brandId    String?
+  userId     String?
+  action     String
+  recordType String?
+  recordId   String?
+  detail     Json?
+  createdAt  DateTime @default(now())
+
+  brand Brand? @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, createdAt])
+}

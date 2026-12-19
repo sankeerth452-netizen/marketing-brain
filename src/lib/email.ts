@@ -1,0 +1,51 @@
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { env, usesDevMail } from "./env";
+
+export type Email = { to: string; subject: string; text: string; html: string };
+export type SavedEmail = Email & { sentAt: string };
+
+const devMailDir = () => env().DEV_MAIL_DIR ?? path.join(process.cwd(), ".dev-mail");
+
+/**
+ * Send an email. With no email service set up (local work, tests) it is saved to .dev-mail/
+ * and shown at /dev/mail instead. Production must have EMAIL_API_KEY (checked in env.ts).
+ */
+export async function sendEmail(email: Email): Promise<void> {
+  if (usesDevMail()) {
+    const dir = devMailDir();
+    await mkdir(dir, { recursive: true });
+    const sentAt = new Date().toISOString();
+    const file = `${sentAt.replace(/[:.]/g, "-")}-${Math.random().toString(36).slice(2, 8)}.json`;
+    await writeFile(path.join(dir, file), JSON.stringify({ ...email, sentAt } satisfies SavedEmail, null, 2));
+    return;
+  }
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env().EMAIL_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: env().EMAIL_FROM, to: [email.to], subject: email.subject, text: email.text, html: email.html }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Email service refused the message (${res.status}): ${(await res.text()).slice(0, 300)}`);
+}
+
+/** Locally saved emails, newest first. */
+export async function listDevMail(limit = 50): Promise<SavedEmail[]> {
+  if (!usesDevMail()) return [];
+  const dir = devMailDir();
+  const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => f.endsWith(".json")).sort().reverse().slice(0, limit);
+  return Promise.all(files.map(async (f) => JSON.parse(await readFile(path.join(dir, f), "utf8")) as SavedEmail));
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** A plain, readable email with one button. */
+export function linkEmail(o: { to: string; subject: string; intro: string; button: string; url: string; footer: string }): Email {
+  const text = `${o.intro}\n\n${o.button}: ${o.url}\n\n${o.footer}\n`;
+  const html = `<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.5;color:#1f2328;max-width:520px">
+<p>${escapeHtml(o.intro)}</p>
+<p><a href="${escapeHtml(o.url)}" style="display:inline-block;background:#1f5f4a;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px">${escapeHtml(o.button)}</a></p>
+<p style="color:#5b6168;font-size:13px">${escapeHtml(o.footer)}</p>
+</div>`;
+  return { to: o.to, subject: o.subject, text, html };
+}

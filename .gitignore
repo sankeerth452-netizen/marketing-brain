@@ -1,0 +1,18 @@
+node_modules
+.next
+*.tsbuildinfo
+next-env.d.ts
+
+# Settings and secrets stay on each machine
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Local sign-in emails (only written when no email service is set up)
+.dev-mail/
+
+# Editors
+.idea/workspace.xml
+.idea/shelf/
+.DS_Store

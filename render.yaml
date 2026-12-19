@@ -1,0 +1,36 @@
+# Marketing Brain on Render: one web service + one Postgres database. Not deployed yet.
+# Region and plan are placeholders until the kickoff questions (where data may live, who pays) are settled.
+services:
+  - type: web
+    name: marketing-brain
+    runtime: node
+    region: singapore # nearest Render region to Australia; confirm at kickoff
+    plan: starter
+    buildCommand: npm ci && npm run build
+    preDeployCommand: npm run db:migrate
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: marketing-brain-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      # The public address, e.g. https://marketing-brain.onrender.com (used in emailed links)
+      - key: APP_URL
+        sync: false
+      # Resend: an API key and a verified sender, e.g. "Marketing Brain <hello@yourdomain.com>"
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+databases:
+  - name: marketing-brain-db
+    plan: basic-256mb
+    region: singapore
+    postgresMajorVersion: "16"
