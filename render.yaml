@@ -1,5 +1,12 @@
-# Marketing Brain on Render: one web service, two cron jobs and one Postgres database.
-# Region and plans can change after the kickoff questions (where data may live, who pays) are settled.
+# Marketing Brain on Render, free setup: one web service and one Postgres database, both US$0.
+#
+# What free means:
+# - The web service sleeps after 15 minutes without visitors; the next visit takes 30 to 60 seconds.
+# - The free database is deleted about 30 days after it was created (Render emails first).
+# - Free services can't run a pre-deploy step, so the web service brings the database up to date
+#   (and loads the demo data into an empty one) each time it starts. Both steps are safe to repeat.
+# - Scheduled jobs aren't free, so the nightly job (figures sync, Brand Assistant pull, reminders,
+#   invoice drafts) and the weekly email don't run. The paid setup at the bottom adds them back.
 envVarGroups:
   - name: marketing-brain-settings
     envVars:
@@ -13,36 +20,18 @@ envVarGroups:
         value: "on"
       - key: SESSION_SECRET
         generateValue: true
-      # The public address, e.g. https://marketing-brain.onrender.com (used in emailed links).
-      # The web service fills it in itself; the weekly email job needs it set here.
-      - key: APP_URL
-        sync: false
-      # Resend: an API key and a verified sender, e.g. "Marketing Brain <hello@yourdomain.com>"
-      - key: EMAIL_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      # Claude, for Brand chat, brief reading and similar-work checks. Without it the app uses plain rules.
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      # Google service account JSON (read-only access to GA4 and Search Console), optional.
-      - key: GOOGLE_SERVICE_ACCOUNT_JSON
-        sync: false
-      # Brand Assistant feed, optional.
-      - key: BRAND_ASSISTANT_URL
-        sync: false
-      - key: BRAND_ASSISTANT_TOKEN
-        sync: false
+      # Optional settings, added in the Render dashboard when needed (see README "Deploying"):
+      # APP_URL (filled in automatically on the web service), EMAIL_API_KEY and EMAIL_FROM (Resend),
+      # ANTHROPIC_API_KEY (Claude), GOOGLE_SERVICE_ACCOUNT_JSON, BRAND_ASSISTANT_URL, BRAND_ASSISTANT_TOKEN.
 
 services:
   - type: web
     name: marketing-brain
     runtime: node
     region: singapore # nearest Render region to Australia; confirm at kickoff
-    plan: starter
+    plan: free
     buildCommand: npm ci --include=dev && npm run build
-    preDeployCommand: npm run db:migrate && npm run db:seed
-    startCommand: npm run start
+    startCommand: npm run db:migrate && npm run db:seed && npm run start
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
@@ -52,41 +41,38 @@ services:
           name: marketing-brain-db
           property: connectionString
 
-  # Nightly at about 2am Sydney time: analytics syncs, Brand Assistant import, review and quiet-channel
-  # notices, invoice drafts. Every step is safe to rerun.
-  - type: cron
-    name: marketing-brain-nightly
-    runtime: node
-    region: singapore
-    plan: starter
-    schedule: "0 15 * * *"
-    buildCommand: npm ci --include=dev && npx prisma generate
-    startCommand: npm run jobs -- nightly
-    envVars:
-      - fromGroup: marketing-brain-settings
-      - key: DATABASE_URL
-        fromDatabase:
-          name: marketing-brain-db
-          property: connectionString
-
-  # Monday about 7am Sydney time: the weekly email to each brand lead.
-  - type: cron
-    name: marketing-brain-weekly
-    runtime: node
-    region: singapore
-    plan: starter
-    schedule: "0 20 * * 0"
-    buildCommand: npm ci --include=dev && npx prisma generate
-    startCommand: npm run jobs -- weekly
-    envVars:
-      - fromGroup: marketing-brain-settings
-      - key: DATABASE_URL
-        fromDatabase:
-          name: marketing-brain-db
-          property: connectionString
-
 databases:
   - name: marketing-brain-db
-    plan: basic-256mb
+    plan: free
     region: singapore
     postgresMajorVersion: "16"
+
+# Paid setup (about US$15 a month): set the web service to `plan: starter`, move the database steps
+# to `preDeployCommand: npm run db:migrate && npm run db:seed` with `startCommand: npm run start`,
+# set the database to `plan: basic-256mb`, and add the two jobs below under `services:`.
+#
+#  - type: cron
+#    name: marketing-brain-nightly   # about 2am Sydney time; every step is safe to rerun
+#    runtime: node
+#    region: singapore
+#    plan: starter
+#    schedule: "0 15 * * *"
+#    buildCommand: npm ci --include=dev && npx prisma generate
+#    startCommand: npm run jobs -- nightly
+#    envVars:
+#      - fromGroup: marketing-brain-settings
+#      - key: DATABASE_URL
+#        fromDatabase: { name: marketing-brain-db, property: connectionString }
+#
+#  - type: cron
+#    name: marketing-brain-weekly    # Monday about 7am Sydney time: the brand lead's weekly email
+#    runtime: node
+#    region: singapore
+#    plan: starter
+#    schedule: "0 20 * * 0"
+#    buildCommand: npm ci --include=dev && npx prisma generate
+#    startCommand: npm run jobs -- weekly
+#    envVars:
+#      - fromGroup: marketing-brain-settings
+#      - key: DATABASE_URL
+#        fromDatabase: { name: marketing-brain-db, property: connectionString }

@@ -128,15 +128,15 @@ The isolation matrix (`tests/isolation.test.ts`) checks every demo person, on ev
 record, comparing against the rules written out plainly in the test. To check that the tests work,
 break `visibleWhere` and watch them fail.
 
-## Deploying (not done yet)
+## Deploying
 
-`render.yaml` describes the Render web service, Postgres, and two cron jobs (nightly and weekly), all
-in Singapore (the region is a kickoff question). Before the first deploy you need: a GitHub repository,
-a Render account, and an email service account (Resend) with a verified sending domain. Set
-`EMAIL_API_KEY`, `EMAIL_FROM` and `APP_URL` in Render, then run `npm run brand:create` once from
-Render's shell.
+`render.yaml` is a Render Blueprint for the free setup: one web service and one Postgres database in
+Singapore (the region is a kickoff question). Free means the site sleeps after 15 minutes idle, the
+free database is deleted after about 30 days, and the nightly and weekly jobs don't run. The bottom
+of `render.yaml` says how to switch to the paid setup (about US$15 a month), which adds the jobs back.
+Every push to `main` redeploys.
 
-Optional settings, each switching on one connection:
+Optional settings, each switching on one connection (add them in the Render dashboard):
 
 | Setting | Switches on |
 |---|---|
