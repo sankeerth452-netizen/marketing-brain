@@ -14,8 +14,23 @@ export default async function BrandLayout({ children, params }: Props) {
   const mine = decisions.length;
   const groups: NavGroup[] = [
     { title: "Home", items: [{ href: b, label: "Overview", icon: "overview", exact: true }, { href: `${b}/week`, label: "This week", icon: "week" }] },
-    { title: "Plan", items: [{ href: `${b}/strategy`, label: "Strategy and memory", icon: "strategy" }, { href: `${b}/campaigns`, label: "Campaigns", icon: "campaigns" }, { href: `${b}/calendar`, label: "Calendar", icon: "calendar" }] },
-    { title: "Share", items: [{ href: `${b}/updates`, label: "Updates", icon: "updates" }, { href: `${b}/chat`, label: "Brand chat", icon: "chat" }] },
+    {
+      title: "Plan",
+      items: [
+        { href: `${b}/strategy`, label: "Strategy and memory", icon: "strategy" },
+        { href: `${b}/campaigns`, label: "Campaigns", icon: "campaigns" },
+        { href: `${b}/calendar`, label: "Calendar", icon: "calendar" },
+        { href: `${b}/budget`, label: "Budget scenarios", icon: "budget" },
+      ],
+    },
+    {
+      title: "Share",
+      items: [
+        { href: `${b}/updates`, label: "Updates", icon: "updates" },
+        { href: `${b}/insights`, label: "Market insights", icon: "insights" },
+        { href: `${b}/chat`, label: "Brand chat", icon: "chat" },
+      ],
+    },
     {
       title: "Decide and do",
       items: [
@@ -24,6 +39,14 @@ export default async function BrandLayout({ children, params }: Props) {
         { href: `${b}/tasks`, label: "Tasks", icon: "tasks" },
         { href: `${b}/launches`, label: "Launches and results", icon: "launches" },
         { href: `${b}/learning`, label: "Who learned from whom", icon: "learning" },
+      ],
+    },
+    {
+      title: "Review",
+      items: [
+        { href: `${b}/review`, label: "Account review", icon: "review" },
+        { href: `${b}/report`, label: "Monthly report", icon: "report" },
+        { href: `${b}/case-studies`, label: "Case studies", icon: "stories" },
       ],
     },
     {

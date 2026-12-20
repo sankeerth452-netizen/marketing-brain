@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Day, Empty, PageHead } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { listNotifications } from "@/lib/data/notifications";
-import { today as todayOf } from "@/lib/data/shared";
+import { today as todayOf, dayOf } from "@/lib/data/shared";
 import { dismiss, readAll } from "./actions";
 
 export const metadata: Metadata = { title: "Notifications" };
@@ -26,7 +26,7 @@ export default async function NotificationsPage({ params }: { params: Promise<{ 
               <li key={n.id} style={{ display: "flex", gap: 12, alignItems: "baseline", justifyContent: "space-between" }}>
                 <div>
                   <Link href={safe(n.link)} style={{ fontWeight: n.readAt ? 400 : 650 }}>{n.title}</Link>
-                  <div className="meta-line"><Day d={n.createdAt} today={t} withAgo />{!n.readAt && <span>new</span>}</div>
+                  <div className="meta-line"><Day d={dayOf(v, n.createdAt)} today={t} withAgo />{!n.readAt && <span>new</span>}</div>
                 </div>
                 <form action={dismiss.bind(null, v.brandSlug, n.id)}><button className="btn quiet" type="submit" aria-label={`Dismiss: ${n.title}`}>Dismiss</button></form>
               </li>

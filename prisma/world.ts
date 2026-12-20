@@ -43,6 +43,8 @@ type Post = {
   sourceUrl?: string;
   campaign?: string;
   audience?: string;
+  /** For market insights: what the brand could do about it. */
+  response?: string;
 };
 
 export const BRANDS = [
@@ -104,6 +106,7 @@ export const POSTS: Post[] = [
     body: "Questions like \"linen dress true to size\" and \"does linen stretch\" now bring about three times as many visits to the linen collection pages as four weeks ago (illustrative figures). Most of these visits land on the collection page, which says nothing about fit.",
     sourceRef: "Search Console, linen collection queries, last 28 days vs the 28 days before",
     sourceUrl: "https://search.google.com/search-console",
+    response: "Answer fit questions on the collection page before adding search budget, and ask social to film how the dress fits.",
   },
   {
     key: "w-promo-ad-test", brand: "wrenfield", channel: "paid_search", by: "ben", agency: "brightline", kind: "test", scope: "brand_shared", daysAgo: 6,
@@ -165,6 +168,7 @@ export const POSTS: Post[] = [
     body: "Searches for linen dresses and shirts started climbing about two weeks earlier than at the same point last year (illustrative).",
     sourceRef: "Google Trends, Australia, past 12 months",
     sourceUrl: "https://trends.google.com/trends/explore?geo=AU&q=linen%20dress",
+    response: "Check stock depth with buying, then bring linen search ads forward by two weeks.",
   },
   {
     key: "w-closeups", brand: "wrenfield", channel: "social", by: "sam", agency: "loop", kind: "result", scope: "brand_shared", daysAgo: 30,
@@ -504,6 +508,7 @@ export async function seedWorld(db: PrismaClient, today = todayIn("Australia/Syd
         sourceUrl: p.sourceUrl ?? null,
         campaignId: p.campaign ? w.campaigns[p.campaign] : null,
         audience: p.audience ?? null,
+        response: p.response ?? null,
         ownerId: w.people[p.by],
         origin: "seed",
         externalId: p.key,
@@ -621,5 +626,117 @@ export async function seedWorld(db: PrismaClient, today = todayIn("Australia/Syd
   }
   await db.trackingNote.create({ data: { sourceId: w.sources.wrenfield, day: d(-40), note: "New cookie consent banner went live; some visits stopped being counted." } });
 
+  await seedAccountReview(db, today);
   return w;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The monthly account review. Written so it can also top up a demo database that already holds the
+// rest of the world (the live demo site): it looks everything up by name and adds only what is missing.
+// ---------------------------------------------------------------------------------------------
+
+const firstOfMonth = (d: Date, shift = 0) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + shift, 1));
+const lastOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+
+export const PROFILES = [
+  { brand: "wrenfield", businessModel: "Online retail", outcomeMetric: "Net online sales", outcomeUnit: "money", outcomeSource: "Shopify order export, net of returns", reportingOwner: "Grace Lim, brand team" },
+  { brand: "kestrel", businessModel: "Online and in-store retail", outcomeMetric: "E-bike orders", outcomeUnit: "count", outcomeSource: "Order system export", reportingOwner: "Jon Avery" },
+] as const;
+
+/** month: 0 is this month, -1 last month. observed undefined means the figure isn't in yet. */
+export const SCORES: { brand: string; month: number; metric: string; unit: "money" | "count" | "percent"; target: number; observed?: number; coverage: "missing" | "partial" | "reconciled"; source: string; owner: string }[] = [
+  { brand: "wrenfield", month: -1, metric: "Net online sales", unit: "money", target: 210_000, observed: 198_000, coverage: "reconciled", source: "Shopify order export (illustrative)", owner: "Grace Lim" },
+  { brand: "wrenfield", month: -1, metric: "Linen product page conversion rate", unit: "percent", target: 2.6, observed: 2.3, coverage: "reconciled", source: "GA4, linen product pages (illustrative)", owner: "Grace Lim" },
+  { brand: "wrenfield", month: 0, metric: "Net online sales", unit: "money", target: 240_000, observed: 96_500, coverage: "partial", source: "Shopify order export (illustrative)", owner: "Grace Lim" },
+  { brand: "wrenfield", month: 0, metric: "Linen product page conversion rate", unit: "percent", target: 2.6, coverage: "missing", source: "GA4, linen product pages", owner: "Grace Lim" },
+  { brand: "kestrel", month: -1, metric: "E-bike orders", unit: "count", target: 160, coverage: "missing", source: "Order system export", owner: "Jon Avery" },
+];
+
+export const FOLLOW_UPS: { brand: string; title: string; owner: string; raised: number; review: number; done?: number; note?: string; by: string }[] = [
+  { brand: "wrenfield", title: "Confirm linen stock depth before raising search spend", owner: "Merchandising lead", raised: -6, review: 3, by: "maya" },
+  { brand: "wrenfield", title: "Link the size guide from every dress page", owner: "Priya Shah, Signal Search", raised: -20, review: -10, done: -11, note: "Linked from all 46 dress pages; first visits are coming in (illustrative).", by: "maya" },
+];
+
+/** [brand, channel, month, fee, planned media, actual media] in dollars. */
+export const CHANNEL_MONTHS: [string, string, number, number, number, number][] = [
+  ["wrenfield", "seo", -1, 1_000, 0, 0],
+  ["wrenfield", "paid_search", -1, 3_500, 20_000, 18_800],
+  ["wrenfield", "social", -1, 0, 8_000, 8_600],
+  ["wrenfield", "crm", -1, 0, 1_200, 1_150],
+  ["wrenfield", "seo", 0, 1_000, 0, 0],
+  ["wrenfield", "paid_search", 0, 3_500, 20_000, 9_400],
+  ["wrenfield", "social", 0, 6_500, 8_000, 3_900],
+  ["wrenfield", "crm", 0, 0, 1_200, 400],
+  ["kestrel", "paid_search", -1, 2_800, 15_000, 15_400],
+];
+
+export const REPORT_NOTES = [
+  {
+    brand: "wrenfield",
+    month: -1,
+    body: "Net online sales finished at A$198,000, 6% under target, with linen pre-orders ahead of forecast (illustrative).\n\nSearch found growing questions about how the linen dress fits, and size and fit notes on dress pages showed a moderate gain. The fit video in ads was inconclusive, so it will be retested at full price.\n\nNext: confirm stock depth before raising search spend, and add a fit demonstration to the shoot.",
+  },
+];
+
+export async function seedAccountReview(db: PrismaClient, today = todayIn("Australia/Sydney")) {
+  const brands = new Map((await db.brand.findMany({ select: { id: true, slug: true } })).map((b) => [b.slug, b.id]));
+  const users = new Map((await db.user.findMany({ select: { id: true, email: true } })).map((u) => [u.email, u.id]));
+  const by = (key: string) => users.get(PEOPLE.find((p) => p.key === key)!.email)!;
+  const lead = (brand: string) => by(brand === "kestrel" ? "jon" : "maya");
+  let added = 0;
+
+  for (const p of PROFILES) {
+    const id = brands.get(p.brand);
+    if (!id) continue;
+    const r = await db.brand.updateMany({ where: { id, outcomeMetric: null }, data: { businessModel: p.businessModel, outcomeMetric: p.outcomeMetric, outcomeUnit: p.outcomeUnit, outcomeSource: p.outcomeSource, reportingOwner: p.reportingOwner } });
+    added += r.count;
+  }
+  for (const s of SCORES) {
+    const brandId = brands.get(s.brand);
+    if (!brandId) continue;
+    const month = firstOfMonth(today, s.month);
+    const through = s.observed === undefined ? null : s.month === 0 ? new Date(Math.max(month.getTime(), at(-1, today).getTime())) : lastOfMonth(month);
+    const exists = await db.outcomeScore.count({ where: { brandId, month, metricKey: s.metric.toLowerCase() } });
+    if (exists) continue;
+    await db.outcomeScore.create({
+      data: { brandId, month, metric: s.metric, metricKey: s.metric.toLowerCase(), unit: s.unit, target: s.target, observed: s.observed ?? null, coverage: s.coverage, dataThrough: through, source: s.source, dataOwner: s.owner, createdById: lead(s.brand), updatedById: lead(s.brand) },
+    });
+    added++;
+  }
+  for (const f of FOLLOW_UPS) {
+    const brandId = brands.get(f.brand);
+    if (!brandId || (await db.decision.count({ where: { brandId, title: f.title } }))) continue;
+    await db.decision.create({
+      data: { brandId, title: f.title, outcome: "approved", reason: "", decidedOn: at(f.raised, today), decidedById: by(f.by), owner: f.owner, reviewBy: at(f.review, today), doneOn: f.done === undefined ? null : at(f.done, today), doneNote: f.note ?? "" },
+    });
+    added++;
+  }
+  for (const [brand, slug, m, fee, planned, actual] of CHANNEL_MONTHS) {
+    const brandId = brands.get(brand);
+    if (!brandId) continue;
+    const channel = await db.channel.findFirst({ where: { brandId, slug }, select: { id: true } });
+    if (!channel) continue;
+    const month = firstOfMonth(today, m);
+    if (await db.channelMonth.count({ where: { brandId, channelId: channel.id, month } })) continue;
+    const appointed = await db.appointment.findFirst({ where: { brandId, channelId: channel.id, startsOn: { lte: lastOfMonth(month) }, OR: [{ endsOn: null }, { endsOn: { gte: month } }] }, orderBy: { startsOn: "desc" }, select: { agencyId: true } });
+    await db.channelMonth.create({
+      data: { brandId, channelId: channel.id, agencyId: appointed?.agencyId ?? null, month, feeCents: fee * 100, plannedCents: planned * 100, actualCents: actual * 100, createdById: lead(brand), updatedById: lead(brand) },
+    });
+    added++;
+  }
+  for (const n of REPORT_NOTES) {
+    const brandId = brands.get(n.brand);
+    if (!brandId) continue;
+    const month = firstOfMonth(today, n.month);
+    if (await db.reportNote.count({ where: { brandId, month } })) continue;
+    await db.reportNote.create({ data: { brandId, month, body: n.body, updatedById: lead(n.brand) } });
+    added++;
+  }
+  // Suggested responses on the demo market insights.
+  for (const p of POSTS.filter((x) => x.response)) {
+    const brandId = brands.get(p.brand);
+    if (!brandId) continue;
+    added += (await db.update.updateMany({ where: { brandId, origin: "seed", externalId: p.key, response: null }, data: { response: p.response } })).count;
+  }
+  return added;
 }

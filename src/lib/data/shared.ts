@@ -39,6 +39,8 @@ export async function createOnce<T>(find: () => Promise<T | null>, create: () =>
 }
 
 export const today = (v: Pick<Viewer, "brandTimezone">) => todayIn(v.brandTimezone);
+/** The brand's calendar day on which something happened (for timestamps such as createdAt). */
+export const dayOf = (v: Pick<Viewer, "brandTimezone">, at: Date) => todayIn(v.brandTimezone, at);
 export const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
 
 export type Person = { id: string; name: string; agencyName: string | null };

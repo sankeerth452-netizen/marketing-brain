@@ -3,6 +3,7 @@
 import { act } from "@/lib/actions";
 import { fields, type FormState } from "@/lib/forms";
 import { createSchedule, makeDueDrafts, setInvoiceStatus, updateSchedule } from "@/lib/data/billing";
+import { addChannelMonth, updateChannelMonth } from "@/lib/data/spend";
 
 export async function addSchedule(brand: string, _p: FormState, fd: FormData): Promise<FormState> {
   const { key, ...input } = fields(fd);
@@ -20,4 +21,13 @@ export async function draftInvoices(brand: string, _p: FormState, _fd: FormData)
 
 export async function moveInvoice(brand: string, id: string, status: string, _p: FormState, _fd: FormData): Promise<FormState> {
   return act(brand, (v) => setInvoiceStatus(v, id, status), () => ({ done: "Updated." }));
+}
+
+export async function addChannelMonthAction(brand: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const { key, ...input } = fields(fd);
+  return act(brand, (v) => addChannelMonth(v, input, key ?? ""), (v) => `/b/${v.brandSlug}/billing?month=${input.month ?? ""}#costs`);
+}
+
+export async function updateChannelMonthAction(brand: string, id: string, _p: FormState, fd: FormData): Promise<FormState> {
+  return act(brand, (v) => updateChannelMonth(v, id, fields(fd)), () => ({ done: "Costs updated." }));
 }

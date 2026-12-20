@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  Bell, CalendarCheck, CalendarDays, Compass, Database, Download, FileText, GitPullRequestArrow, House, KeyRound, Layers, Lightbulb,
-  ListChecks, LogOut, Menu, MessagesSquare, Newspaper, Receipt, Rocket, Users, Waypoints, X, type LucideIcon,
+  Bell, BookOpenText, Calculator, CalendarCheck, CalendarDays, Compass, Database, Download, FileChartColumn, FileText, Gauge, GitPullRequestArrow,
+  House, KeyRound, Layers, Lightbulb, ListChecks, LogOut, Menu, MessagesSquare, Newspaper, Radar, Receipt, Rocket, Users, Waypoints, X, type LucideIcon,
 } from "lucide-react";
 import { signOut } from "@/app/sign-in/actions";
 import type { MyBrand } from "@/lib/data/memberships";
@@ -14,7 +14,8 @@ import { BrandSwitcher } from "./BrandNav";
 const ICONS = {
   overview: House, week: CalendarCheck, strategy: Compass, campaigns: Layers, calendar: CalendarDays, updates: Newspaper, chat: MessagesSquare,
   opportunities: Lightbulb, proposals: GitPullRequestArrow, tasks: ListChecks, launches: Rocket, learning: Waypoints, briefs: FileText,
-  billing: Receipt, data: Database, exports: Download, access: KeyRound, team: Users,
+  billing: Receipt, data: Database, exports: Download, access: KeyRound, team: Users, insights: Radar, review: Gauge, report: FileChartColumn,
+  stories: BookOpenText, budget: Calculator,
 } satisfies Record<string, LucideIcon>;
 
 export type NavIcon = keyof typeof ICONS;

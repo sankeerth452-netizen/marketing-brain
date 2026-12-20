@@ -4,7 +4,7 @@
 // and does nothing anywhere else.
 import { PrismaClient } from "@prisma/client";
 import { syncSource } from "../src/lib/data/analytics";
-import { PEOPLE, seedWorld } from "./world";
+import { PEOPLE, seedAccountReview, seedWorld } from "./world";
 
 async function main() {
   if (process.env.NODE_ENV === "production" && process.env.DEMO_MODE !== "on") {
@@ -14,7 +14,10 @@ async function main() {
   const db = new PrismaClient();
   try {
     if ((await db.brand.count()) > 0) {
-      console.log("The database already has data. Run `npm run db:reset` to start again from the demo data.");
+      // A demo database from an earlier version: add the demo records for newer features, if missing.
+      const isDemo = (await db.brand.count({ where: { slug: { in: ["wrenfield", "kestrel"] } } })) === 2;
+      const added = isDemo ? await seedAccountReview(db) : 0;
+      console.log(added ? `Added ${added} demo records for newer features.` : "The database already has data. Run `npm run db:reset` to start again from the demo data.");
       return;
     }
     const w = await seedWorld(db);

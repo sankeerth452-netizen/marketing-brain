@@ -33,6 +33,19 @@ Test files are in `tests/`; "browser" means walked through by hand on the demo d
 - [x] 09 · Restricted billing: view and edit access; fee schedules (cadence, payer, terms); monthly equivalent; one invoice draft per due date; only agency-billed amounts in drafts. *billing*
 - [x] 10 · Billing kept out of chat, reports, exports and notifications for people without access; finance details in exports only by explicit choice. *billing, integrations "exports", workflow "never cites finance"*
 
+## Carried over from the prototype
+The engineering brief asks to reuse the prototype's concepts. Each one below is built on the same permissions and retry-safe writes as the rest.
+- [x] Account review: how the business makes money, the number it's judged on, where the figure comes from and who reports it; monthly business outcomes with target, figure, how complete it is, the date it covers up to, source and owner. *review "business outcomes", "account setup"*
+- [x] Decisions with follow-up: an owner and a check-by date; closing one needs a note on what came of it. *review "decisions and follow-up"*
+- [x] Monthly channel costs on the billing page: agency fee, media plan, media actual, against plan and total cost, by channel, with totals; agencies see and record only their own channels. *review "monthly channel costs"*
+- [x] Monthly report: summary, outcomes, follow-ups, launches and results, cross-channel learning, market insights and suggested responses, from brand-shared work only; fees and spend only when someone with billing access ticks the box; print or save as PDF. *review "monthly report"; browser*
+- [x] Market insights: dated evidence with source, link and a suggested response. *review "market insights"*
+- [x] Case studies (also named in requirement 10): a first draft of a website article from approved results only, every caveat kept and no claim that the work caused the change; fees and spend only by explicit choice of someone with billing access, and only shown to people allowed to see them; download as a web page. *review "case studies"*
+- [x] Budget scenarios: compare adding or cutting spend across channels with your own assumptions; nothing saved, no workspace figures read. *review "budget scenarios"*
+- [x] Task board (to do, in progress, done) with a status change on each card. *browser*
+- [x] Brand chat quick buttons: "Summarise other channels", "Show supporting evidence", "What should I do next?". *browser*
+- [x] Overview headline numbers: open tasks, decisions waiting, results to review, and delivery this month. *review "overview headline numbers"*
+
 ## Release gates
 - [x] Tenant isolation. *isolation (every person × brand × record), opportunities "second brand"*
 - [x] Billing permission tests. *billing, permissions*
@@ -41,13 +54,13 @@ Test files are in `tests/`; "browser" means walked through by hand on the demo d
 
 ## Integrations
 - [x] Brand Assistant read-only adapter (brand ID, source record ID, observation date, evidence URL, dataset version, summary); imports never duplicate; freshness shown. *integrations "Brand Assistant import"*
-- [x] Background jobs (figures sync, Brand Assistant pull, quiet-channel checks, review reminders, invoice drafts, weekly digest), set up as Render cron jobs in `render.yaml`. *integrations "background jobs"*
+- [x] Background jobs (figures sync, Brand Assistant pull, quiet-channel checks, review reminders, invoice drafts, weekly digest), run with `npm run jobs`. The free Render setup can't schedule them; the paid setup at the bottom of `render.yaml` adds them as cron jobs. *integrations "background jobs"*
 
 ## Not yet tried against the real services
 Built and tested against stand-ins; each needs a real account to try end to end:
 - Claude answers (tests and the demo use the built-in rules; set `ANTHROPIC_API_KEY`)
 - Google Analytics 4 and Search Console (sample figures until `GOOGLE_SERVICE_ACCOUNT_JSON` is set)
-- Email through Resend, a live Brand Assistant feed, and the Render cron jobs (after deploying)
+- Email through Resend, a live Brand Assistant feed, and the scheduled jobs (they need the paid Render setup)
 
 ## Questions for Nitin
 - Agency staff with finance access see only their own agency's fees (tighter than the first plan's wording). Is that right?

@@ -1,7 +1,7 @@
 // Small display helpers shared by the pages.
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
-import { ago, formatDay } from "@/lib/dates";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ago, formatDay, formatMonth, shiftMonth, toMonth } from "@/lib/dates";
 
 export function PageHead({ title, sub, children, back }: { title: string; sub?: React.ReactNode; children?: React.ReactNode; back?: { href: string; label: string } }) {
   return (
@@ -86,4 +86,30 @@ export const channelClass = (slugOrName: string | null | undefined) => {
 /** A channel name with its colour dot. */
 export function Channel({ name, slug }: { name: string; slug?: string | null }) {
   return <span className={`ch ${channelClass(slug ?? name)}`}>{name}</span>;
+}
+
+/** Month switcher: previous and next links plus a month box. `keep` is extra query text to carry along, like "&finance=1". */
+export function MonthBar({ month, keep = "", children }: { month: Date; keep?: string; children?: React.ReactNode }) {
+  return (
+    <form method="get" className="monthbar no-print" aria-label="Choose the month">
+      <Link className="btn quiet icon" href={`?month=${toMonth(shiftMonth(month, -1))}${keep}`} aria-label="Previous month"><ChevronLeft aria-hidden /></Link>
+      <span className="month-name" aria-live="polite">{formatMonth(month)}</span>
+      <Link className="btn quiet icon" href={`?month=${toMonth(shiftMonth(month, 1))}${keep}`} aria-label="Next month"><ChevronRight aria-hidden /></Link>
+      <label htmlFor="month" className="sr-only">Month</label>
+      <input id="month" name="month" type="month" defaultValue={toMonth(month)} />
+      {children}
+      <button className="btn secondary" type="submit">Show</button>
+    </form>
+  );
+}
+
+/** A thin bar showing how far a figure is towards its target. */
+export function Progress({ value, label }: { value: number | null; label: string }) {
+  if (value === null) return <div className="progress none" role="img" aria-label={`${label}: no figure yet`} />;
+  const pct = Math.max(0, Math.min(1, value)) * 100;
+  return (
+    <div className={`progress ${value >= 1 ? "met" : value >= 0.9 ? "near" : ""}`} role="img" aria-label={`${label}: ${Math.round(value * 100)}% of target`}>
+      <span style={{ width: `${pct}%` }} />
+    </div>
+  );
 }

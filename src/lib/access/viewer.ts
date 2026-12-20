@@ -34,7 +34,9 @@ export type Action =
   | "approve_outcome"
   | "import_brief"
   | "see_usage"
-  | "manage_data";
+  | "manage_data"
+  | "review_account"
+  | "write_case_study";
 
 /** What a viewer may do on their brand. Seeing records is decided by the filters in scope.ts. */
 export function can(v: Pick<Viewer, "role" | "finance">, action: Action): boolean {
@@ -48,7 +50,10 @@ export function can(v: Pick<Viewer, "role" | "finance">, action: Action): boolea
     case "manage_campaigns":
     case "import_brief":
     case "manage_data":
+    case "review_account":
       return isBrandStaff(v);
+    case "write_case_study":
+      return isBrandStaff(v) || v.role === "agency_lead";
     case "manage_keys":
       return v.role === "brand_lead" || v.role === "agency_lead";
     case "post_update":

@@ -5,7 +5,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { Day, PageHead, Pill, Section } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { canEditPlan, getPlan, PLAN_STATUS_LABEL } from "@/lib/data/campaigns";
-import { brandPeople, namesFor, today as todayOf } from "@/lib/data/shared";
+import { brandPeople, namesFor, today as todayOf, dayOf } from "@/lib/data/shared";
 import { approvedMessages } from "@/lib/data/strategy";
 import { editPlan, sharePlanWithBrand } from "../../campaigns/actions";
 import { PlanFields } from "../PlanFields";
@@ -58,7 +58,7 @@ export default async function PlanPage({ params }: { params: Promise<{ brand: st
             <li key={x.id}>
               <div className="item-title">Version {x.version}: {x.changeNote} {x.version === p.currentVersion && <Pill tone="good">Current</Pill>}</div>
               <div className="meta-line">
-                {names.get(x.createdById) ?? "Someone"} · <Day d={x.createdAt} today={t} />
+                {names.get(x.createdById) ?? "Someone"} · <Day d={dayOf(v, x.createdAt)} today={t} />
                 {x.proposalId && <Link href={`${b}/proposals/${x.proposalId}`}>From an approved proposal</Link>}
               </div>
             </li>

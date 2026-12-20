@@ -16,7 +16,7 @@ export const TASK_STATUSES: TaskStatus[] = ["todo", "doing", "done", "cancelled"
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = { todo: "To do", doing: "In progress", done: "Done", cancelled: "Cancelled" };
 
 const include = {
-  ownerChannel: { select: { id: true, name: true } },
+  ownerChannel: { select: { id: true, name: true, slug: true } },
   campaign: { select: { id: true, name: true } },
   launch: { select: { id: true, title: true, releasedOn: true, reviewOn: true } },
   proposal: { select: { id: true, title: true, status: true } },

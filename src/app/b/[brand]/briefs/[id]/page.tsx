@@ -7,7 +7,7 @@ import { Day, Field, PageHead, Pill, Section } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { isBrandStaff } from "@/lib/access/viewer";
 import { getBrief } from "@/lib/data/briefs";
-import { brandChannels, brandPeople, today as todayOf } from "@/lib/data/shared";
+import { brandChannels, brandPeople, today as todayOf, dayOf } from "@/lib/data/shared";
 import { TASK_STATUS_LABEL } from "@/lib/data/tasks";
 import { addBrief, decideItem } from "../actions";
 
@@ -36,7 +36,7 @@ export default async function BriefPage({ params }: { params: Promise<{ brand: s
   const b = `/b/${v.brandSlug}`;
   return (
     <>
-      <PageHead title={brief.title} sub={<>Imported <Day d={brief.createdAt} today={t} />{brief.version > 1 && ` · version ${brief.version}`}</>} back={{ href: `${b}/briefs`, label: "Briefs" }} />
+      <PageHead title={brief.title} sub={<>Imported <Day d={dayOf(v, brief.createdAt)} today={t} />{brief.version > 1 && ` · version ${brief.version}`}</>} back={{ href: `${b}/briefs`, label: "Briefs" }} />
       {x.note && <p className="callout warn" style={{ marginBottom: 16 }}>{x.note}</p>}
       <div className="card cols-2" style={{ gap: 18 }}>
         <List title="Goals" items={x.goals} />

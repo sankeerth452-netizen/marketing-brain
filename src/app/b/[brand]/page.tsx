@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { UpdateCard } from "@/components/UpdateCard";
-import { channelClass, Day, Pill } from "@/components/ui";
+import { channelClass, Day, Pill, Progress } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { ROLE_LABEL } from "@/lib/access/viewer";
 import { ago, formatDay } from "@/lib/dates";
 import { listChannelCover } from "@/lib/data/channels";
+import { overviewStats } from "@/lib/data/overview";
 import { myOpenDecisions } from "@/lib/data/proposals";
 import { today as todayOf } from "@/lib/data/shared";
 import { listStrategy, STRATEGY_KIND_SINGULAR } from "@/lib/data/strategy";
@@ -16,14 +17,16 @@ type Props = { params: Promise<{ brand: string }> };
 export default async function BrandOverview({ params }: Props) {
   const v = await viewerFor((await params).brand);
   const today = todayOf(v);
-  const [cover, updates, decisions, myTasks, strategy, freshness] = await Promise.all([
+  const [cover, updates, decisions, myTasks, strategy, freshness, stats] = await Promise.all([
     listChannelCover(v),
     listUpdates(v, { limit: 6 }),
     myOpenDecisions(v),
     listTasks(v, { status: ["todo", "doing"], assigneeId: v.userId }),
     listStrategy(v),
     channelFreshness(v),
+    overviewStats(v),
   ]);
+  const deliveryShare = stats.delivery.due ? stats.delivery.done / stats.delivery.due : null;
   const b = `/b/${v.brandSlug}`;
   const aims = strategy.filter((s) => s.kind === "goal" || s.kind === "message").slice(0, 4);
 
@@ -38,6 +41,30 @@ export default async function BrandOverview({ params }: Props) {
           <Link className="btn secondary" href={`${b}/chat`}>Ask the brand</Link>
           <Link className="btn" href={`${b}/updates/new`}>Post an update</Link>
         </div>
+      </div>
+
+      <div className="kpis" role="list" aria-label="The brand at a glance">
+        <Link role="listitem" className="kpi" href={`${b}/tasks?tab=board`}>
+          <span className="kpi-label">Open tasks</span>
+          <span className="kpi-value">{stats.openTasks}</span>
+          <span className="kpi-note">{stats.lateTasks ? <span className="over">{stats.lateTasks} past due</span> : "None past due"}</span>
+        </Link>
+        <Link role="listitem" className="kpi" href={`${b}/proposals`}>
+          <span className="kpi-label">Waiting for a decision</span>
+          <span className="kpi-value">{stats.awaitingDecision}</span>
+          <span className="kpi-note">proposals with the brand</span>
+        </Link>
+        <Link role="listitem" className="kpi" href={`${b}/launches`}>
+          <span className="kpi-label">Results to review</span>
+          <span className="kpi-value">{stats.reviewsDue}</span>
+          <span className="kpi-note">launches past their review date</span>
+        </Link>
+        <Link role="listitem" className="kpi" href={`${b}/tasks?tab=board`}>
+          <span className="kpi-label">This month&apos;s work done</span>
+          <span className="kpi-value">{deliveryShare === null ? "–" : `${Math.round(deliveryShare * 100)}%`}</span>
+          <Progress value={deliveryShare} label="This month's tasks that are done" />
+          <span className="kpi-note">{stats.delivery.done} of {stats.delivery.due} tasks due or finished this month</span>
+        </Link>
       </div>
 
       <div className="cols-2">

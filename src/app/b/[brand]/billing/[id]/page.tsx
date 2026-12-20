@@ -7,7 +7,7 @@ import { can, isBrandStaff } from "@/lib/access/viewer";
 import { toDay } from "@/lib/dates";
 import { CADENCE_LABEL, ledger, money, PAYER_LABEL } from "@/lib/data/billing";
 import { appointedAgencies } from "@/lib/data/channels";
-import { brandChannels, namesFor, today as todayOf } from "@/lib/data/shared";
+import { brandChannels, namesFor, today as todayOf, dayOf } from "@/lib/data/shared";
 import { editSchedule } from "../actions";
 import { ScheduleFields } from "../ScheduleFields";
 
@@ -40,7 +40,7 @@ export default async function SchedulePage({ params }: { params: Promise<{ brand
       <Section title="History">
         <div className="card">
           <ul className="list-plain">
-            {s.history.map((h) => <li key={h.id}>{h.summary}<div className="meta-line"><Day d={h.createdAt} today={t} /> · {names.get(h.changedById) ?? "someone"}</div></li>)}
+            {s.history.map((h) => <li key={h.id}>{h.summary}<div className="meta-line"><Day d={dayOf(v, h.createdAt)} today={t} /> · {names.get(h.changedById) ?? "someone"}</div></li>)}
           </ul>
         </div>
       </Section>

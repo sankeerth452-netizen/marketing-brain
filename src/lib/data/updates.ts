@@ -69,6 +69,7 @@ export const updateInput = z.object({
   sourceUrl: z.preprocess(blankToUndefined, z.url({ protocol: /^https?$/, error: "Enter a full web address, starting with https://" }).max(2000).optional()),
   campaignId: z.preprocess(blankToUndefined, z.string().min(1).optional()),
   audience: z.preprocess(blankToUndefined, z.string().trim().max(300, "Keep the audience under 300 characters.").optional()),
+  response: z.preprocess(blankToUndefined, z.string().trim().max(2000, "Keep the suggested response under 2,000 characters.").optional()),
 });
 export type UpdateInput = z.input<typeof updateInput>;
 
@@ -112,6 +113,7 @@ export async function createUpdate(v: Viewer, raw: unknown, key: string): Promis
           sourceUrl: input.sourceUrl ?? null,
           campaignId: input.campaignId ?? null,
           audience: input.audience ?? null,
+          response: input.kind === "signal" ? (input.response ?? null) : null,
           ownerId: v.userId,
           origin: "manual",
           externalId: key,
@@ -206,4 +208,14 @@ export async function channelFreshness(v: Viewer): Promise<Freshness[]> {
     });
   }
   return out;
+}
+
+/** Market insights: dated market evidence (signals), newest first, from people and from imports. */
+export async function listInsights(v: Viewer, f: { from?: Date; to?: Date } = {}) {
+  return db.update.findMany({
+    where: { AND: [visibleWhere(v), { kind: "signal" }, f.from || f.to ? { observedOn: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}] },
+    include: show,
+    orderBy: [{ observedOn: "desc" }, { createdAt: "desc" }],
+    take: 200,
+  });
 }

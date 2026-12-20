@@ -50,3 +50,9 @@ export function invoiceWhere(v: Viewer): Prisma.InvoiceWhereInput | null {
   const f = feeWhere(v);
   return f ? { brandId: v.brandId, schedule: f } : null;
 }
+
+/** Monthly channel costs: same rule as billing. Agency staff with finance access see only their own agency's. */
+export function channelMonthWhere(v: Viewer): Prisma.ChannelMonthWhereInput | null {
+  if (v.finance === "none") return null;
+  return isBrandStaff(v) ? { brandId: v.brandId } : { brandId: v.brandId, agencyId: v.agencyId ?? "" };
+}

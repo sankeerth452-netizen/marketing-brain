@@ -6,7 +6,7 @@ import { Day, PageHead, Pill, Section } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { can } from "@/lib/access/viewer";
 import { listKeys } from "@/lib/data/apiKeys";
-import { namesFor, today as todayOf } from "@/lib/data/shared";
+import { namesFor, today as todayOf, dayOf } from "@/lib/data/shared";
 import { dropKey, makeKey } from "./actions";
 import { KeyForm } from "./KeyForm";
 
@@ -34,7 +34,7 @@ export default async function AccessPage({ params }: { params: Promise<{ brand: 
               <tr key={k.id}>
                 <td>{k.name}<div className="small muted">{k.agency?.name ?? "Brand team"}</div></td>
                 <td><code>{k.prefix}</code></td>
-                <td>{names.get(k.createdById)}<div className="small muted"><Day d={k.createdAt} today={t} /></div></td>
+                <td>{names.get(k.createdById)}<div className="small muted"><Day d={dayOf(v, k.createdAt)} today={t} /></div></td>
                 <td><Day d={k.lastUsedAt} today={t} /></td>
                 <td>{k.revokedAt ? <Pill>Revoked</Pill> : <Pill tone="good">Active</Pill>}</td>
                 <td>{!k.revokedAt && <ActionForm action={dropKey.bind(null, v.brandSlug, k.id)} submit="Revoke" className="actions" buttonClass="btn quiet" />}</td>

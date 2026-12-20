@@ -5,7 +5,7 @@ import { Channel, Day, PageHead, Pill } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { RESULT_LABEL, traceUse } from "@/lib/data/launches";
 import { PROPOSAL_STATUS_LABEL } from "@/lib/data/proposals";
-import { today as todayOf } from "@/lib/data/shared";
+import { today as todayOf, dayOf } from "@/lib/data/shared";
 import { TASK_STATUS_LABEL } from "@/lib/data/tasks";
 
 export const metadata: Metadata = { title: "Trail" };
@@ -42,7 +42,7 @@ export default async function TracePage({ params }: { params: Promise<{ brand: s
           <li>
             <div className="item-title">The plan change</div>
             <div><Link href={`${b}/plans/${tr.planVersion.planId}`}>Version {tr.planVersion.version}</Link>: {tr.planVersion.changeNote}</div>
-            <div className="meta-line"><Day d={tr.planVersion.createdAt} today={t} /></div>
+            <div className="meta-line"><Day d={dayOf(v, tr.planVersion.createdAt)} today={t} /></div>
           </li>
         )}
         {tr.proposal?.task && (

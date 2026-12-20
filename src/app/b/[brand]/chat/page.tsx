@@ -7,7 +7,7 @@ import { viewerFor } from "@/lib/access/page";
 import { claudeAvailable } from "@/lib/ai/claude";
 import { listCampaigns } from "@/lib/data/campaigns";
 import { defaultPerspective, listConversations, perspectiveOptions } from "@/lib/data/chat";
-import { today as todayOf } from "@/lib/data/shared";
+import { today as todayOf, dayOf } from "@/lib/data/shared";
 import { startChat } from "./actions";
 import { AskFields } from "./AskFields";
 
@@ -25,6 +25,17 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
     <>
       <PageHead title="Brand chat" sub="Ask about what every team is doing. Answers use only records you're allowed to see, cite each one with its date, and keep what was seen apart from ideas to test. Finance records are never used." />
       {!claudeAvailable() && <p className="callout warn" style={{ marginBottom: 16 }}>Answers are put together from the records with simple rules for now. Connecting Claude gives fuller, written recommendations.</p>}
+      <section className="card quick-card">
+        <div>
+          <h2>Catch up in one click</h2>
+          <p className="muted small">A dated summary of what every other channel has shared, from the point of view of {def.id ? def.name : "the whole brand"}.</p>
+        </div>
+        <ActionForm action={startChat.bind(null, v.brandSlug)} submit="Summarise other channels" pending="Reading the updates…" className="actions" buttonClass="btn">
+          <input type="hidden" name="key" value={randomUUID()} />
+          <input type="hidden" name="question" value="Summarise what the other channels are seeing and doing right now." />
+          <input type="hidden" name="channelId" value={def.id ?? ""} />
+        </ActionForm>
+      </section>
       <div className="card" style={{ maxWidth: 780 }}>
         <ActionForm action={startChat.bind(null, v.brandSlug)} submit="Ask" pending="Thinking…">
           <input type="hidden" name="key" value={randomUUID()} />
@@ -39,7 +50,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
         {saved.length === 0 ? <p className="muted small">None yet. Only you can see your conversations.</p> : (
           <div className="card">
             <ul className="list-plain">
-              {saved.map((c) => <li key={c.id}><Link href={`${b}/chat/${c.id}`}>{c.title}</Link><div className="meta-line"><Day d={c.updatedAt} today={t} /></div></li>)}
+              {saved.map((c) => <li key={c.id}><Link href={`${b}/chat/${c.id}`}>{c.title}</Link><div className="meta-line"><Day d={dayOf(v, c.updatedAt)} today={t} /></div></li>)}
             </ul>
           </div>
         )}

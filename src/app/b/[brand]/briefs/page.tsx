@@ -8,7 +8,7 @@ import { viewerFor } from "@/lib/access/page";
 import { isBrandStaff } from "@/lib/access/viewer";
 import { claudeAvailable } from "@/lib/ai/claude";
 import { listBriefs } from "@/lib/data/briefs";
-import { today as todayOf } from "@/lib/data/shared";
+import { today as todayOf, dayOf } from "@/lib/data/shared";
 import { addBrief } from "./actions";
 
 export const metadata: Metadata = { title: "Briefs" };
@@ -40,7 +40,7 @@ export default async function BriefsPage({ params }: { params: Promise<{ brand: 
                 return (
                   <li key={x.id}>
                     <Link href={`${b}/briefs/${x.id}`}>{x.title}</Link>{x.version > 1 && <span className="small muted"> · version {x.version}</span>}
-                    <div className="meta-line"><Day d={x.createdAt} today={t} /> · {x.items.length} suggested task{x.items.length === 1 ? "" : "s"}{waiting > 0 && ` · ${waiting} waiting for a decision`}</div>
+                    <div className="meta-line"><Day d={dayOf(v, x.createdAt)} today={t} /> · {x.items.length} suggested task{x.items.length === 1 ? "" : "s"}{waiting > 0 && ` · ${waiting} waiting for a decision`}</div>
                   </li>
                 );
               })}

@@ -53,12 +53,18 @@ enum TokenPurpose {
 }
 
 model Brand {
-  id             String   @id @default(cuid())
-  slug           String   @unique
+  id             String       @id @default(cuid())
+  slug           String       @unique
   name           String
-  timezone       String   @default("Australia/Sydney")
-  staleAfterDays Int      @default(14)
-  createdAt      DateTime @default(now())
+  timezone       String       @default("Australia/Sydney")
+  staleAfterDays Int          @default(14)
+  createdAt      DateTime     @default(now())
+  /// Account setup for the monthly review: how the business makes money and the number it is judged on.
+  businessModel  String?
+  outcomeMetric  String?
+  outcomeUnit    OutcomeUnit?
+  outcomeSource  String?
+  reportingOwner String?
 
   memberships         Membership[]
   channels            Channel[]
@@ -85,6 +91,10 @@ model Brand {
   analytics           AnalyticsSource[]
   factsCache          FactsCache[]
   similarityDecisions SimilarityDecision[]
+  outcomeScores       OutcomeScore[]
+  channelMonths       ChannelMonth[]
+  reportNotes         ReportNote[]
+  caseStudies         CaseStudy[]
 }
 
 model Agency {
@@ -99,6 +109,7 @@ model Agency {
   proposals    Proposal[]
   apiKeys      ApiKey[]
   feeSchedules FeeSchedule[]
+  months       ChannelMonth[]
 }
 
 model User {
@@ -163,6 +174,7 @@ model Channel {
   tasks         Task[]
   insightUses   InsightUse[]
   feeSchedules  FeeSchedule[]
+  months        ChannelMonth[]
 
   @@unique([brandId, slug])
 }
@@ -220,6 +232,8 @@ model Update {
   audience       String?
   /// For imports: the source dataset's version, so freshness can be shown.
   datasetVersion String?
+  /// For market insights: what the brand could do about it.
+  response       String?
   ownerId        String
   /// "manual" for posts from the app; later "brand_assistant" for imported signals.
   origin         String     @default("manual")
@@ -324,6 +338,11 @@ model Decision {
   proposalId  String?         @unique
   sourceUrl   String?
   createdAt   DateTime        @default(now())
+  /// Follow-up: who makes it happen, when to check, and what came of it.
+  owner       String?
+  reviewBy    DateTime?       @db.Date
+  doneOn      DateTime?       @db.Date
+  doneNote    String          @default("")
 
   brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
   proposal Proposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
@@ -362,6 +381,7 @@ model Campaign {
   proposals    Proposal[]
   tasks        Task[]
   launches     Launch[]
+  caseStudies  CaseStudy[]
   formKey      String?
 
   @@unique([brandId, ownerId, formKey])
@@ -1067,4 +1087,120 @@ model TrackingNote {
   note     String
 
   source AnalyticsSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Monthly account review: business outcomes, channel costs, report commentary, case studies.
+// ---------------------------------------------------------------------------------------------
+
+enum OutcomeUnit {
+  money
+  count
+  percent
+}
+
+enum Coverage {
+  missing
+  partial
+  reconciled
+}
+
+/// One business outcome for one month (e.g. net sales): target, what was observed so far, and how
+/// complete that figure is. One row per outcome per month.
+model OutcomeScore {
+  id          String      @id @default(cuid())
+  brandId     String
+  /// The first day of the month.
+  month       DateTime    @db.Date
+  metric      String
+  /// The outcome name in lower case, so one month can't hold the same outcome twice.
+  metricKey   String
+  unit        OutcomeUnit
+  target      Float
+  observed    Float?
+  coverage    Coverage    @default(missing)
+  /// The last day the observed figure covers.
+  dataThrough DateTime?   @db.Date
+  source      String
+  dataOwner   String
+  createdById String
+  updatedById String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  formKey String?
+
+  @@unique([brandId, month, metricKey])
+  @@unique([brandId, createdById, formKey])
+}
+
+/// What one channel cost in one month: the agency fee and the planned and actual media spend.
+/// Finance-restricted, like fee schedules.
+model ChannelMonth {
+  id           String   @id @default(cuid())
+  brandId      String
+  channelId    String
+  /// The agency doing the channel, so agency staff with finance access see only their own.
+  agencyId     String?
+  /// The first day of the month.
+  month        DateTime @db.Date
+  currency     String   @default("AUD")
+  feeCents     Int
+  plannedCents Int
+  actualCents  Int
+  mediaPayer   Payer    @default(client_paid)
+  createdById  String
+  updatedById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  agency  Agency? @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  formKey String?
+
+  @@unique([brandId, channelId, month])
+}
+
+/// The monthly report's written summary, one per brand and month.
+model ReportNote {
+  id          String   @id @default(cuid())
+  brandId     String
+  month       DateTime @db.Date
+  body        String
+  updatedById String
+  updatedAt   DateTime @updatedAt
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, month])
+}
+
+/// A website case study drafted from a campaign's launches and reviewed results. Fees and spend
+/// appear only when someone with billing access chose to include them, and only people with billing
+/// access ever see that part.
+model CaseStudy {
+  id              String   @id @default(cuid())
+  brandId         String
+  campaignId      String?
+  title           String
+  publicName      String
+  intro           String
+  challenge       String   @default("")
+  approach        String   @default("")
+  results         String   @default("")
+  learning        String   @default("")
+  investment      String?
+  includesFinance Boolean  @default(false)
+  createdById     String
+  updatedById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  formKey  String?
+
+  @@unique([brandId, createdById, formKey])
 }

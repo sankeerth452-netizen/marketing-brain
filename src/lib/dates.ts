@@ -39,3 +39,23 @@ export function ago(d: Date, today: Date): string {
   if (n < 60) return `${Math.round(n / 7)} weeks ago`;
   return `${Math.round(n / 30)} months ago`;
 }
+
+// ---------- months (stored as the first day of the month, midnight UTC) ----------
+
+/** "2026-11" → 1 Nov 2026, or null if it is not a real month. */
+export function parseMonth(ym: string | null | undefined): Date | null {
+  if (!ym || !/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return null;
+  return new Date(`${ym}-01T00:00:00Z`);
+}
+
+export const toMonth = (d: Date) => d.toISOString().slice(0, 7);
+
+export const monthStart = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+
+/** The last day of the month that `d` falls in. */
+export const monthEnd = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+
+export const shiftMonth = (d: Date, n: number) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
+
+/** "November 2026". */
+export const formatMonth = (d: Date) => d.toLocaleDateString("en-AU", { timeZone: "UTC", month: "long", year: "numeric" });

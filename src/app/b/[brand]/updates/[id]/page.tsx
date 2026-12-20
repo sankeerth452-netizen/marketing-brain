@@ -10,6 +10,7 @@ import { postableChannels } from "@/lib/data/channels";
 import { RESULT_LABEL, usesOfUpdate } from "@/lib/data/launches";
 import { proposablePlans } from "@/lib/data/proposals";
 import { viewerFor } from "@/lib/access/page";
+import { dayOf } from "@/lib/data/shared";
 import { ago, formatDay, todayIn } from "@/lib/dates";
 import { KIND_LABEL, getUpdate } from "@/lib/data/updates";
 import { recordUse, shareWithBrand } from "../actions";
@@ -72,7 +73,7 @@ export default async function UpdatePage({ params }: Props) {
             </>
           )}
           <dt>Last updated</dt>
-          <dd><Day d={u.updatedAt} today={today} /></dd>
+          <dd><Day d={dayOf(v, u.updatedAt)} today={today} /></dd>
           <dt>Source</dt>
           <dd>
             {u.sourceRef}

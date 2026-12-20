@@ -51,10 +51,15 @@ export default async function ConversationPage({ params }: { params: Promise<{ b
             <input type="hidden" name="key" value={randomUUID()} />
             <Field label="Your question" name="question"><textarea id="question" name="question" required maxLength={1000} style={{ minHeight: 70 }} /></Field>
           </ActionForm>
-          <div style={{ marginTop: 10 }}>
-            <ActionForm action={followUp.bind(null, v.brandSlug, c.id)} submit="What evidence supports that?" pending="Finding the records…" className="actions" buttonClass="btn secondary">
+          <div className="quick-asks">
+            <span className="small muted">Or:</span>
+            <ActionForm action={followUp.bind(null, v.brandSlug, c.id)} submit="Show supporting evidence" pending="Finding the records…" className="actions" buttonClass="btn secondary">
               <input type="hidden" name="key" value={randomUUID()} />
-              <input type="hidden" name="question" value="What evidence supports that?" />
+              <input type="hidden" name="question" value="Show the supporting evidence for that." />
+            </ActionForm>
+            <ActionForm action={followUp.bind(null, v.brandSlug, c.id)} submit="What should I do next?" pending="Thinking…" className="actions" buttonClass="btn secondary">
+              <input type="hidden" name="key" value={randomUUID()} />
+              <input type="hidden" name="question" value="Given all that, what should I do next for my channel?" />
             </ActionForm>
           </div>
         </div>
