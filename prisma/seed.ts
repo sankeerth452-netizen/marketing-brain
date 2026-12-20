@@ -1,18 +1,26 @@
 // `npm run db:seed`: fills an empty local database with the demo world (prisma/world.ts).
 // `npm run db:reset` wipes the local database, re-runs every migration, then runs this.
+// On Render it runs after every deploy: it fills the database once on a demo site (DEMO_MODE=on)
+// and does nothing anywhere else.
 import { PrismaClient } from "@prisma/client";
+import { syncSource } from "../src/lib/data/analytics";
 import { PEOPLE, seedWorld } from "./world";
 
 async function main() {
-  if (process.env.NODE_ENV === "production") throw new Error("The demo data is for local and staging databases only.");
+  if (process.env.NODE_ENV === "production" && process.env.DEMO_MODE !== "on") {
+    console.log("Not a demo site (DEMO_MODE is not on): no demo data loaded.");
+    return;
+  }
   const db = new PrismaClient();
   try {
     if ((await db.brand.count()) > 0) {
       console.log("The database already has data. Run `npm run db:reset` to start again from the demo data.");
       return;
     }
-    await seedWorld(db);
-    console.log("Demo data ready. Sign in at http://localhost:3100/sign-in as any of:");
+    const w = await seedWorld(db);
+    for (const id of Object.values(w.sources)) await syncSource(id);
+    const url = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3100";
+    console.log(`Demo data ready. Sign in at ${url}/sign-in as any of:`);
     for (const p of PEOPLE) console.log(`  ${p.email.padEnd(26)} ${p.name}`);
   } finally {
     await db.$disconnect();

@@ -20,14 +20,17 @@
     "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
     "db:reset": "prisma migrate reset --force",
     "db:test:prepare": "dotenv -e .env.test -- prisma migrate deploy",
-    "brand:create": "tsx --env-file-if-exists=.env scripts/brand.ts"
+    "brand:create": "tsx --env-file-if-exists=.env scripts/brand.ts",
+    "jobs": "tsx --env-file-if-exists=.env scripts/jobs.ts"
   },
   "prisma": {
     "seed": "tsx --env-file-if-exists=.env prisma/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@prisma/client": "^6.19.3",
     "jose": "^6.2.12",
+    "lucide-react": "^1.94.0",
     "next": "^15.5.27",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

@@ -21,6 +21,8 @@ describe("dates", () => {
     expect(ago(new Date("2026-03-15T00:00:00Z"), t)).toBe("today");
     expect(ago(new Date("2026-03-14T00:00:00Z"), t)).toBe("yesterday");
     expect(ago(new Date("2026-03-10T00:00:00Z"), t)).toBe("5 days ago");
+    expect(ago(new Date("2026-03-16T00:00:00Z"), t)).toBe("tomorrow");
+    expect(ago(new Date("2026-03-25T00:00:00Z"), t)).toBe("in 10 days");
   });
 });
 
@@ -34,5 +36,15 @@ describe("posting choices", () => {
   it("only brand leads manage the team", () => {
     expect(can({ role: "brand_lead", finance: "none" }, "manage_team")).toBe(true);
     for (const role of ["brand_member", "agency_lead", "agency_member"] as const) expect(can({ role, finance: "edit" }, "manage_team")).toBe(false);
+  });
+});
+
+describe("demo addresses", () => {
+  it("only .test addresses count as demo people", async () => {
+    const { isDemoAddress } = await import("@/lib/env");
+    expect(isDemoAddress("maya@wrenfield.test")).toBe(true);
+    expect(isDemoAddress(" Leah@LoopSocial.TEST ")).toBe(true);
+    expect(isDemoAddress("someone@brand.com")).toBe(false);
+    expect(isDemoAddress("someone@test.com")).toBe(false);
   });
 });

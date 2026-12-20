@@ -36,6 +36,7 @@ export async function findViewer(userId: string, brandSlug: string): Promise<Vie
     agencyId: m.agencyId,
     agencyName: m.agency?.name ?? null,
     finance: m.financeAccess,
+    defaultChannelId: m.defaultChannelId,
   };
 }
 

@@ -12,9 +12,10 @@ type Props = {
   kinds: Option[];
   scopes: (Option & { hint: string })[];
   today: string;
+  campaigns: { id: string; name: string }[];
 };
 
-export function UpdateForm({ action, idempotencyKey, channels, kinds, scopes, today }: Props) {
+export function UpdateForm({ action, idempotencyKey, channels, kinds, scopes, today, campaigns }: Props) {
   const [state, formAction] = useActionState(action, undefined);
   return (
     <form action={formAction} className="fields">
@@ -56,6 +57,19 @@ export function UpdateForm({ action, idempotencyKey, channels, kinds, scopes, to
       <div className="field">
         <label htmlFor="sourceUrl">Link to the source <span className="muted">(optional)</span></label>
         <input id="sourceUrl" name="sourceUrl" type="url" placeholder="https://" />
+      </div>
+      <div className="row">
+        <div className="field">
+          <label htmlFor="campaignId">Campaign <span className="muted">(optional)</span></label>
+          <select id="campaignId" name="campaignId" defaultValue="">
+            <option value="">Not about one campaign</option>
+            {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="audience">Who it&apos;s about <span className="muted">(optional)</span></label>
+          <input id="audience" name="audience" type="text" maxLength={300} placeholder="e.g. Women shopping for summer workwear" />
+        </div>
       </div>
       <fieldset className="field">
         <legend>Who can see it</legend>

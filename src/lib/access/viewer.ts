@@ -14,17 +14,43 @@ export type Viewer = {
   agencyId: string | null;
   agencyName: string | null;
   finance: FinanceAccess;
+  /** The channel Brand chat answers for by default. */
+  defaultChannelId: string | null;
 };
 
 export const isBrandStaff = (v: Pick<Viewer, "role">) => v.role === "brand_lead" || v.role === "brand_member";
 
-export type Action = "manage_team" | "post_update" | "see_finance" | "edit_finance";
+export const isBrandLead = (v: Pick<Viewer, "role">) => v.role === "brand_lead";
 
-/** What a viewer may do on their brand. Seeing records is decided by visibleWhere (scope.ts). */
+export type Action =
+  | "manage_team"
+  | "post_update"
+  | "see_finance"
+  | "edit_finance"
+  | "edit_strategy"
+  | "manage_campaigns"
+  | "decide"
+  | "manage_keys"
+  | "approve_outcome"
+  | "import_brief"
+  | "see_usage"
+  | "manage_data";
+
+/** What a viewer may do on their brand. Seeing records is decided by the filters in scope.ts. */
 export function can(v: Pick<Viewer, "role" | "finance">, action: Action): boolean {
   switch (action) {
     case "manage_team":
+    case "edit_strategy":
+    case "decide":
+    case "approve_outcome":
+    case "see_usage":
       return v.role === "brand_lead";
+    case "manage_campaigns":
+    case "import_brief":
+    case "manage_data":
+      return isBrandStaff(v);
+    case "manage_keys":
+      return v.role === "brand_lead" || v.role === "agency_lead";
     case "post_update":
       return true;
     case "see_finance":

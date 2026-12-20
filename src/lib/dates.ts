@@ -26,7 +26,14 @@ export function formatDay(d: Date, today = new Date()): string {
 /** "today", "yesterday", "5 days ago", "3 weeks ago". */
 export function ago(d: Date, today: Date): string {
   const n = daysBetween(d, today);
-  if (n <= 0) return "today";
+  if (n < 0) {
+    const ahead = -n;
+    if (ahead === 1) return "tomorrow";
+    if (ahead < 14) return `in ${ahead} days`;
+    if (ahead < 60) return `in ${Math.round(ahead / 7)} weeks`;
+    return `in ${Math.round(ahead / 30)} months`;
+  }
+  if (n === 0) return "today";
   if (n === 1) return "yesterday";
   if (n < 14) return `${n} days ago`;
   if (n < 60) return `${Math.round(n / 7)} weeks ago`;

@@ -24,14 +24,27 @@ const show = {
   channel: { select: { slug: true, name: true } },
   agency: { select: { id: true, name: true } },
   owner: { select: { name: true } },
+  campaign: { select: { id: true, name: true } },
 } satisfies Prisma.UpdateInclude;
 
 export type UpdateView = Prisma.UpdateGetPayload<{ include: typeof show }>;
 
+export type UpdateFilter = { channel?: string; campaignId?: string; from?: Date; to?: Date; q?: string; limit?: number };
+
 /** Updates this viewer may see, newest first. */
-export async function listUpdates(v: Viewer, f: { channel?: string; limit?: number } = {}): Promise<UpdateView[]> {
+export async function listUpdates(v: Viewer, f: UpdateFilter = {}): Promise<UpdateView[]> {
+  const q = f.q?.trim();
   return db.update.findMany({
-    where: { AND: [visibleWhere(v), f.channel ? { channel: { slug: f.channel } } : {}] },
+    where: {
+      AND: [
+        visibleWhere(v),
+        f.channel ? { channel: { slug: f.channel } } : {},
+        f.campaignId ? { campaignId: f.campaignId } : {},
+        f.from ? { observedOn: { gte: f.from } } : {},
+        f.to ? { observedOn: { lte: f.to } } : {},
+        q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { body: { contains: q, mode: "insensitive" } }, { sourceRef: { contains: q, mode: "insensitive" } }] } : {},
+      ],
+    },
     include: show,
     orderBy: [{ observedOn: "desc" }, { createdAt: "desc" }],
     take: f.limit ?? 200,
@@ -54,6 +67,8 @@ export const updateInput = z.object({
   observedOn: z.string().refine((s) => parseDay(s) !== null, "Enter the date you saw this."),
   sourceRef: z.string().trim().min(1, "Say where this came from.").max(200, "Keep the source under 200 characters."),
   sourceUrl: z.preprocess(blankToUndefined, z.url({ protocol: /^https?$/, error: "Enter a full web address, starting with https://" }).max(2000).optional()),
+  campaignId: z.preprocess(blankToUndefined, z.string().min(1).optional()),
+  audience: z.preprocess(blankToUndefined, z.string().trim().max(300, "Keep the audience under 300 characters.").optional()),
 });
 export type UpdateInput = z.input<typeof updateInput>;
 
@@ -74,6 +89,7 @@ export async function createUpdate(v: Viewer, raw: unknown, key: string): Promis
   if (!channels.some((c) => c.id === input.channelId)) return fail("You can't post on that channel.");
   const observedOn = parseDay(input.observedOn)!;
   if (observedOn > todayIn(v.brandTimezone)) return fail("The date can't be in the future.");
+  if (input.campaignId && !(await db.campaign.count({ where: { id: input.campaignId, brandId: v.brandId } }))) return fail("Choose one of this brand's campaigns.");
 
   const existing = () =>
     db.update.findFirst({ where: { brandId: v.brandId, origin: "manual", externalId: key, ownerId: v.userId }, select: { id: true } });
@@ -94,6 +110,8 @@ export async function createUpdate(v: Viewer, raw: unknown, key: string): Promis
           observedOn,
           sourceRef: input.sourceRef,
           sourceUrl: input.sourceUrl ?? null,
+          campaignId: input.campaignId ?? null,
+          audience: input.audience ?? null,
           ownerId: v.userId,
           origin: "manual",
           externalId: key,
@@ -130,4 +148,62 @@ export async function shareUpdate(v: Viewer, id: string): Promise<Result> {
     if (visible && visible.scope === "brand_shared" && visible.agencyId === v.agencyId) return ok(undefined);
     return missing();
   });
+}
+
+export type Freshness = {
+  channelId: string;
+  channelName: string;
+  slug: string;
+  /** Who should be posting: the covering agencies, or the brand team. */
+  team: string;
+  lastSharedOn: Date | null;
+  state: "fresh" | "stale" | "missing";
+  /** Live or about-to-launch plans on this channel with no update since they started. */
+  quietPlans: { planId: string; title: string; since: Date }[];
+};
+
+/**
+ * Which channels have gone quiet. A channel is stale when its newest brand-shared update is older
+ * than the brand's limit (14 days by default), and missing when it has never shared one. A live or
+ * about-to-launch plan with no shared update since it started is listed too.
+ */
+export async function channelFreshness(v: Viewer): Promise<Freshness[]> {
+  const today = todayIn(v.brandTimezone);
+  const brand = await db.brand.findUniqueOrThrow({ where: { id: v.brandId }, select: { staleAfterDays: true } });
+  const channels = await db.channel.findMany({
+    where: { brandId: v.brandId },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    include: {
+      appointments: { where: { startsOn: { lte: today }, OR: [{ endsOn: null }, { endsOn: { gte: today } }] }, include: { agency: { select: { name: true } } } },
+      updates: { where: { scope: "brand_shared" }, orderBy: { observedOn: "desc" }, take: 1, select: { observedOn: true } },
+      plans: {
+        where: { scope: "brand_shared", campaign: { status: { not: "reviewed" } } },
+        include: { versions: { orderBy: { version: "desc" }, take: 1 } },
+      },
+    },
+  });
+  const out: Freshness[] = [];
+  for (const c of channels) {
+    const last = c.updates[0]?.observedOn ?? null;
+    const age = last ? Math.round((today.getTime() - last.getTime()) / 86_400_000) : null;
+    const quietPlans: Freshness["quietPlans"] = [];
+    for (const p of c.plans) {
+      const cur = p.versions[0];
+      if (!cur || cur.status === "reviewed") continue;
+      const soon = cur.launchOn && cur.launchOn.getTime() - today.getTime() <= 14 * 86_400_000;
+      if (cur.startsOn > today && !soon) continue;
+      const since = cur.startsOn < today ? cur.startsOn : today;
+      if (!last || last < since) quietPlans.push({ planId: p.id, title: cur.title, since });
+    }
+    out.push({
+      channelId: c.id,
+      channelName: c.name,
+      slug: c.slug,
+      team: c.appointments.length ? c.appointments.map((a) => a.agency.name).join(", ") : "Brand team",
+      lastSharedOn: last,
+      state: last === null ? "missing" : age! > brand.staleAfterDays ? "stale" : "fresh",
+      quietPlans,
+    });
+  }
+  return out;
 }

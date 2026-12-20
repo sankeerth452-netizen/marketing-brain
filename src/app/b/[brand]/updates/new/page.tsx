@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { viewerFor } from "@/lib/access/page";
 import { allowedScopes } from "@/lib/access/viewer";
 import { toDay, todayIn } from "@/lib/dates";
+import { listCampaigns } from "@/lib/data/campaigns";
 import { postableChannels } from "@/lib/data/channels";
 import { KINDS, KIND_LABEL } from "@/lib/data/updates";
 import { postUpdate } from "../actions";
@@ -14,7 +15,7 @@ type Props = { params: Promise<{ brand: string }> };
 
 export default async function NewUpdatePage({ params }: Props) {
   const v = await viewerFor((await params).brand);
-  const channels = await postableChannels(v);
+  const [channels, campaigns] = await Promise.all([postableChannels(v), listCampaigns(v)]);
   const scopes = allowedScopes(v).map((s) => ({
     value: s,
     label: s === "agency_private" ? `Only ${v.agencyName}` : s === "brand_shared" ? `Everyone on ${v.brandName}` : "Finance only",
@@ -45,6 +46,7 @@ export default async function NewUpdatePage({ params }: Props) {
             kinds={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
             scopes={scopes}
             today={toDay(todayIn(v.brandTimezone))}
+            campaigns={campaigns.filter((c) => c.status !== "reviewed").map((c) => ({ id: c.id, name: c.name }))}
           />
         </div>
       )}

@@ -1,52 +1,90 @@
 import Link from "next/link";
 import { UpdateCard } from "@/components/UpdateCard";
+import { channelClass, Day, Pill } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { ROLE_LABEL } from "@/lib/access/viewer";
-import { ago, formatDay, todayIn } from "@/lib/dates";
+import { ago, formatDay } from "@/lib/dates";
 import { listChannelCover } from "@/lib/data/channels";
-import { listUpdates } from "@/lib/data/updates";
+import { myOpenDecisions } from "@/lib/data/proposals";
+import { today as todayOf } from "@/lib/data/shared";
+import { listStrategy, STRATEGY_KIND_SINGULAR } from "@/lib/data/strategy";
+import { listTasks, TASK_STATUS_LABEL } from "@/lib/data/tasks";
+import { channelFreshness, listUpdates } from "@/lib/data/updates";
 
 type Props = { params: Promise<{ brand: string }> };
 
 export default async function BrandOverview({ params }: Props) {
   const v = await viewerFor((await params).brand);
-  const [cover, updates] = await Promise.all([listChannelCover(v), listUpdates(v)]);
-  const today = todayIn(v.brandTimezone);
-  const latestByChannel = new Map<string, Date>();
-  for (const u of updates) if (!latestByChannel.has(u.channel.slug)) latestByChannel.set(u.channel.slug, u.observedOn);
+  const today = todayOf(v);
+  const [cover, updates, decisions, myTasks, strategy, freshness] = await Promise.all([
+    listChannelCover(v),
+    listUpdates(v, { limit: 6 }),
+    myOpenDecisions(v),
+    listTasks(v, { status: ["todo", "doing"], assigneeId: v.userId }),
+    listStrategy(v),
+    channelFreshness(v),
+  ]);
+  const b = `/b/${v.brandSlug}`;
+  const aims = strategy.filter((s) => s.kind === "goal" || s.kind === "message").slice(0, 4);
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>{v.brandName}</h1>
-          <p className="sub">
-            You&apos;re here as {ROLE_LABEL[v.role].toLowerCase()}
-            {v.agencyName ? ` for ${v.agencyName}` : ""}.
-          </p>
+          <p className="sub">You&apos;re here as {ROLE_LABEL[v.role].toLowerCase()}{v.agencyName ? ` for ${v.agencyName}` : ""}.</p>
         </div>
-        <Link className="btn" href={`/b/${v.brandSlug}/updates/new`}>Post an update</Link>
+        <div className="actions">
+          <Link className="btn secondary" href={`${b}/chat`}>Ask the brand</Link>
+          <Link className="btn" href={`${b}/updates/new`}>Post an update</Link>
+        </div>
+      </div>
+
+      <div className="cols-2">
+        <section className="section" style={{ marginTop: 0 }}>
+          <div className="section-head"><h2>Waiting on you</h2><Link href={`${b}/week`}>This week</Link></div>
+          <div className="card">
+            {decisions.length === 0 && myTasks.length === 0 ? <p className="muted small">Nothing is waiting on you.</p> : (
+              <ul className="list-plain">
+                {decisions.map((p) => (
+                  <li key={p.id}><Pill tone="warn">Decide</Pill> <Link href={`${b}/proposals/${p.id}`}>{p.title}</Link>{p.dueOn && <div className="meta-line">by <Day d={p.dueOn} today={today} /></div>}</li>
+                ))}
+                {myTasks.slice(0, 6).map((k) => (
+                  <li key={k.id}><Pill tone="info">{TASK_STATUS_LABEL[k.status]}</Pill> <Link href={`${b}/tasks/${k.id}`}>{k.title}</Link>{k.dueOn && <div className="meta-line">due <Day d={k.dueOn} today={today} /></div>}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        <section className="section" style={{ marginTop: 0 }}>
+          <div className="section-head"><h2>What we&apos;re aiming for</h2><Link href={`${b}/strategy`}>Strategy and memory</Link></div>
+          <div className="card">
+            {aims.length === 0 ? <p className="muted small">No goals or approved messages recorded yet.</p> : (
+              <ul className="list-plain">
+                {aims.map((s) => <li key={s.id}><span className="small muted">{STRATEGY_KIND_SINGULAR[s.kind]}</span><div>{s.title}</div></li>)}
+              </ul>
+            )}
+          </div>
+        </section>
       </div>
 
       <section className="section">
-        <h2>Who covers what</h2>
+        <div className="section-head"><h2>Who covers what</h2></div>
         <div className="grid">
           {cover.map((c) => {
-            const last = latestByChannel.get(c.slug);
+            const f = freshness.find((x) => x.slug === c.slug);
             return (
-              <Link key={c.id} href={`/b/${v.brandSlug}/updates?channel=${c.slug}`} className="card update channel-card">
+              <Link key={c.id} href={`${b}/updates?channel=${c.slug}`} className={`card update channel-card ${channelClass(c.slug)}`}>
                 <h3>{c.name}</h3>
                 {c.agencies.length > 0 ? (
                   c.agencies.map((a) => (
-                    <p key={a.id}>
-                      <span className="agency">{a.name}</span>
-                      <span className="muted small"> since {formatDay(a.since, today)}</span>
-                    </p>
+                    <p key={a.id}><span className="agency">{a.name}</span><span className="muted small"> since {formatDay(a.since, today)}</span></p>
                   ))
                 ) : (
                   <p><span className="agency">Brand team</span></p>
                 )}
-                <p className="meta">{last ? `Last update ${ago(last, today)}` : "No updates yet"}</p>
+                <p className="meta">{f?.lastSharedOn ? `Last shared ${ago(f.lastSharedOn, today)}` : "No updates yet"}{f && f.state !== "fresh" ? " · gone quiet" : ""}</p>
               </Link>
             );
           })}
@@ -54,17 +92,15 @@ export default async function BrandOverview({ params }: Props) {
       </section>
 
       <section className="section">
-        <div className="page-head" style={{ marginBottom: 14 }}>
+        <div className="section-head">
           <h2>Latest updates</h2>
-          <Link href={`/b/${v.brandSlug}/updates`}>See all updates</Link>
+          <Link href={`${b}/updates`}>See all updates</Link>
         </div>
         {updates.length === 0 ? (
           <div className="card empty">No updates yet. Post the first one.</div>
         ) : (
           <div className="stack">
-            {updates.slice(0, 5).map((u) => (
-              <UpdateCard key={u.id} u={u} brandSlug={v.brandSlug} today={today} />
-            ))}
+            {updates.map((u) => <UpdateCard key={u.id} u={u} brandSlug={v.brandSlug} today={today} />)}
           </div>
         )}
       </section>

@@ -95,16 +95,16 @@ describe("every person sees exactly what the sharing rules allow", () => {
   });
 
   it("agency drafts: invisible to the brand team and to other agencies", async () => {
-    const draft = w.updates["t-shoot-draft"]; // Loop Social's private draft on Tallowood
+    const draft = w.updates["w-caption-draft"]; // Loop Social's private draft on Wrenfield
     for (const { person, brand, v } of viewers) {
       const sees = (await getUpdate(v, draft)) !== null;
-      expect(sees, person).toBe(brand === "tallowood" && (person === "leah" || person === "sam"));
+      expect(sees, person).toBe(brand === "wrenfield" && (person === "leah" || person === "sam"));
     }
   });
 
   it("fees: agencies never see another agency's finance records; specialists without finance access see none", async () => {
-    const tallowood = (p: string) => viewers.find((x) => x.person === p && x.brand === "tallowood")!.v;
-    const ids = async (p: string) => (await listUpdates(tallowood(p))).filter((u) => u.scope === "finance_restricted").map((u) => u.title);
+    const wrenfield = (p: string) => viewers.find((x) => x.person === p && x.brand === "wrenfield")!.v;
+    const ids = async (p: string) => (await listUpdates(wrenfield(p))).filter((u) => u.scope === "finance_restricted").map((u) => u.title);
     expect(await ids("priya")).toEqual(["Signal Search retainer for this month"]);
     expect(await ids("ben")).toEqual(["Media spend: last month's invoice and next month's budget"]);
     expect(await ids("leah")).toEqual([]);
@@ -132,9 +132,9 @@ describe("writes are refused for records a person can't see", () => {
   });
 
   it("an agency can share its own draft once; repeating it changes nothing", async () => {
-    const leah = viewers.find((x) => x.person === "leah" && x.brand === "tallowood")!.v;
-    const maya = viewers.find((x) => x.person === "maya" && x.brand === "tallowood")!.v;
-    const id = w.updates["t-shoot-draft"];
+    const leah = viewers.find((x) => x.person === "leah" && x.brand === "wrenfield")!.v;
+    const maya = viewers.find((x) => x.person === "maya" && x.brand === "wrenfield")!.v;
+    const id = w.updates["w-caption-draft"];
     expect(await getUpdate(maya, id)).toBeNull();
     expect((await shareUpdate(leah, id)).ok).toBe(true);
     expect((await shareUpdate(leah, id)).ok).toBe(true);

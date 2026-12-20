@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AuthFrame } from "@/components/AuthFrame";
 import { SubmitButton } from "@/components/SubmitButton";
 import { continueSignIn } from "../actions";
 
@@ -10,13 +11,7 @@ type Props = { searchParams: Promise<{ token?: string; error?: string }> };
 export default async function ContinuePage({ searchParams }: Props) {
   const { token, error } = await searchParams;
   return (
-    <main className="center">
-      <div className="card auth-card">
-        <div className="wordmark">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.svg" alt="" />
-          Marketing Brain
-        </div>
+    <AuthFrame>
         {error || !token ? (
           <>
             <h1>That link has run out</h1>
@@ -33,7 +28,6 @@ export default async function ContinuePage({ searchParams }: Props) {
             </form>
           </>
         )}
-      </div>
-    </main>
+    </AuthFrame>
   );
 }

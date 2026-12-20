@@ -14,7 +14,7 @@ beforeAll(async () => {
 });
 
 const input = async () => ({
-  channelId: (await db.channel.findFirstOrThrow({ where: { brand: { slug: "tallowood" }, slug: "crm" } })).id,
+  channelId: (await db.channel.findFirstOrThrow({ where: { brand: { slug: "wrenfield" }, slug: "crm" } })).id,
   kind: "live",
   scope: "brand_shared",
   title: "Retry test",
@@ -25,7 +25,7 @@ const input = async () => ({
 
 describe("posting the same form twice", () => {
   it("a second submit with the same key returns the first update", async () => {
-    const tom = (await findViewer(w.people.tom, "tallowood"))!;
+    const tom = (await findViewer(w.people.tom, "wrenfield"))!;
     const key = randomUUID();
     const a = await createUpdate(tom, await input(), key);
     const b = await createUpdate(tom, await input(), key);
@@ -34,7 +34,7 @@ describe("posting the same form twice", () => {
   });
 
   it("ten submits at the same moment make one update and one audit entry", async () => {
-    const tom = (await findViewer(w.people.tom, "tallowood"))!;
+    const tom = (await findViewer(w.people.tom, "wrenfield"))!;
     const key = randomUUID();
     const data = await input();
     const results = await Promise.all(Array.from({ length: 10 }, () => createUpdate(tom, data, key)));
@@ -47,7 +47,7 @@ describe("posting the same form twice", () => {
   });
 
   it("refuses a form with no key, rather than risk a duplicate", async () => {
-    const tom = (await findViewer(w.people.tom, "tallowood"))!;
+    const tom = (await findViewer(w.people.tom, "wrenfield"))!;
     expect((await createUpdate(tom, await input(), "")).ok).toBe(false);
   });
 });

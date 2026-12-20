@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Scope } from "@prisma/client";
 import { ago, formatDay } from "@/lib/dates";
 import { KIND_LABEL, type UpdateView } from "@/lib/data/updates";
+import { Channel } from "./ui";
 
 export function ScopeTag({ scope, agencyName }: { scope: Scope; agencyName: string | null }) {
   if (scope === "agency_private") return <span className="tag private">Only {agencyName ?? "your agency"}</span>;
@@ -19,7 +20,7 @@ export function UpdateCard({ u, brandSlug, today }: { u: UpdateView; brandSlug: 
   return (
     <Link href={`/b/${brandSlug}/updates/${u.id}`} className="card update">
       <div className="top">
-        <span>{u.channel.name}</span>
+        <Channel name={u.channel.name} slug={u.channel.slug} />
         <span aria-hidden>·</span>
         <span>{KIND_LABEL[u.kind]}</span>
         <span className="spacer" />

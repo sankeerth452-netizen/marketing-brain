@@ -3,9 +3,12 @@
 A shared workspace owned by a brand. The brand's agencies (SEO, paid search, social, and maybe CRM)
 post dated channel updates. Everyone works from one picture, and each team sees only what it is allowed to see.
 
-This repository is the **base**: week 1 of the build plan. It has sign-in, brands, agencies, people and
-roles, channel updates with sharing scopes, and the permission layer and tests that everything later
-(strategy, calendar, Brand chat, proposals) builds on.
+This is the first full version of what Nitin's briefs ask for: shared strategy and brand memory,
+campaigns with each channel's plan, dated updates, Brand chat with a channel's point of view,
+opportunities and proposals with decisions, tasks with a "have we done this before?" check, launches
+and measured results, the brand lead's weekly view, briefs read into tasks, restricted billing, exports,
+a partner API, the Brand Assistant import and the nightly and weekly jobs. `docs/STATUS.md` lists every
+requirement and how each one is checked.
 
 ## Run it on your machine
 
@@ -21,19 +24,23 @@ npm run db:seed        # two fictional brands, three agencies, ten people
 npm run dev            # http://localhost:3100
 ```
 
-Sign in with any demo address, for example `maya@tallowood.test` (brand lead) or
+Everything works without any outside accounts. Brand chat, brief reading and the similar-work check
+use plain rules until `ANTHROPIC_API_KEY` is set; launch results use sample figures until Google is
+connected. The settings are listed in `.env.example`.
+
+Sign in with any demo address, for example `maya@wrenfield.test` (brand lead) or
 `priya@signalsearch.test` (agency lead on both brands). Locally no email is sent: open
 http://localhost:3100/dev/mail and click the link.
 
 | Person | Brand | Role |
 |---|---|---|
-| maya@tallowood.test | Tallowood Home | Brand lead, finance edit |
-| tom@tallowood.test | Tallowood Home | Brand team (CRM) |
-| grace@tallowood.test | Tallowood Home | Brand team, finance view |
-| priya@signalsearch.test | Tallowood + Kestrel | Signal Search (SEO) lead, finance view |
-| ben@brightline.test | Tallowood Home | Brightline Media (paid search) lead, finance view |
-| leah@loopsocial.test | Tallowood Home | Loop Social lead. Her Kestrel appointment has ended, so she can't open Kestrel |
-| sam@loopsocial.test | Tallowood Home | Loop Social team |
+| maya@wrenfield.test | Wrenfield | Brand lead, finance edit |
+| tom@wrenfield.test | Wrenfield | Brand team (CRM) |
+| grace@wrenfield.test | Wrenfield | Brand team, finance view |
+| priya@signalsearch.test | Wrenfield + Kestrel | Signal Search (SEO) lead, finance view |
+| ben@brightline.test | Wrenfield | Brightline Media (paid search) lead, finance view |
+| leah@loopsocial.test | Wrenfield | Loop Social lead. Her Kestrel appointment has ended, so she can't open Kestrel |
+| sam@loopsocial.test | Wrenfield | Loop Social team |
 | jon@kestrel.test | Kestrel Cycles | Brand lead, finance edit |
 | ava@brightline.test | Kestrel Cycles | Brightline Media lead, finance edit |
 | nadia@elsewhere.test | none | Has an account, no brand |
@@ -51,6 +58,8 @@ http://localhost:3100/dev/mail and click the link.
 | `npm run db:reset` | Wipe the local database and reload the demo data |
 | `npm run db:up` / `npm run db:down` | Start or stop the local Postgres |
 | `npm run brand:create -- --name "Brand" --slug brand --lead "Name <email>"` | Set up a real brand and email its brand lead |
+| `npm run jobs -- nightly` | Figures sync, Brand Assistant pull, review reminders, quiet-channel flags, invoice drafts |
+| `npm run jobs -- weekly` | The brand lead's weekly digest email |
 
 ## How it is built
 
@@ -72,8 +81,33 @@ src/
   lib/data/            THE ONLY code that queries brand tables; every function takes a Viewer
   lib/auth/            sessions and sign-in links (people and tokens only)
   lib/email.ts         Resend in production; .dev-mail/ locally
-tests/                 isolation matrix, permissions, sign-in, retries, data-layer guard
+  lib/ai/claude.ts     the one place that calls Claude (structured output, refusal fallback, cost)
+  lib/analytics/       Google Analytics 4 and Search Console fetchers, and the sample figures
+  app/api/v1/          the partner API (key in the Authorization header)
+scripts/jobs.ts        the nightly and weekly jobs, run by Render cron
+tests/                 isolation matrix, permissions, sign-in, retries, data-layer guard, the demo
+                       workflow, learning trail, billing, integrations, opportunities
 ```
+
+## What each part does
+
+| Part | Where | Notes |
+|---|---|---|
+| Strategy and memory | Strategy and memory | Goals, audiences, positioning, messages, moments and measures, each versioned with effective dates and a reason. "As of" any date. Decisions with reasons. |
+| Campaigns and plans | Campaigns, Calendar | Each channel's plan (objective, audience, message, brief, assets, dates, owner), versioned. Needs between teams. Clashes flagged: nobody owns a need, launch dates differ, a message isn't approved, a need arrives too late. |
+| Updates | Updates | Every kind of update with source, owner, date, channel, campaign, audience and sharing scope. Quiet channels flagged. |
+| Brand chat | Brand chat | Answers from your channel's point of view, from records you can see. Same facts for every team, different suggested actions. Dated citations, seen vs idea to test, gaps, "What evidence supports that?". Never uses finance records. |
+| Opportunities | Opportunities | Another channel's finding to try, work to reuse, teams reaching the same people, clashes to sort out. Each can be saved as a proposal. |
+| Proposals | Proposals | Sources, receiving channels, reason, decision owner, due date. Approve, approve with changes, look again later, dismiss (with a reason, stays visible). Approval makes one new plan version and one task with a review date. |
+| Tasks | Tasks | Asked by, assigned to, done by, dependencies, dates, assets. Checks earlier work before saving. |
+| Launches and results | Launches and results | One measurable change, several tasks. Before/after figures from its release date, with warnings (too little data, overlapping changes, tracking changes, unfinished periods). Reviewed results with caveats. |
+| Who learned from whom | Who learned from whom | Which channels changed plans because of another team's finding, traced back to the finding and on to the result. |
+| This week | This week | Launches, clashes, needs, decisions waiting, quiet channels, reviews due, cross-team learning, earlier unclear results. |
+| Briefs | Briefs (brand team) | Paste a brief; goals, deliverables, constraints, questions and suggested tasks come out; approve, change or turn down each. |
+| Billing | Billing (finance access) | Fee and media schedules, monthly equivalents, one invoice draft per due date, agency-billed only. Hidden from everyone without finance access. |
+| Exports | Exports | CSV of what you can see; finance only when you have access and choose it. |
+| Partner access | Partner access (leads) | API keys for an agency's own tools: read updates and campaigns, post a finding once. |
+| Data sources | Data sources (brand team) | Google connection status, figures up to, gaps, tracking notes, Brand Assistant import, AI use and cost. |
 
 ## The permission rules (the part that must not break)
 
@@ -96,15 +130,31 @@ break `visibleWhere` and watch them fail.
 
 ## Deploying (not done yet)
 
-`render.yaml` describes a Render web service and Postgres in Singapore (the region is a kickoff question).
-Before the first deploy you need: a GitHub repository, a Render account, and an email service account
-(Resend) with a verified sending domain. Set `EMAIL_API_KEY`, `EMAIL_FROM` and `APP_URL` in Render, then
-run `npm run brand:create` once from Render's shell.
+`render.yaml` describes the Render web service, Postgres, and two cron jobs (nightly and weekly), all
+in Singapore (the region is a kickoff question). Before the first deploy you need: a GitHub repository,
+a Render account, and an email service account (Resend) with a verified sending domain. Set
+`EMAIL_API_KEY`, `EMAIL_FROM` and `APP_URL` in Render, then run `npm run brand:create` once from
+Render's shell.
 
-## What comes next (build plan)
+Optional settings, each switching on one connection:
 
-- Week 2: strategy versions, campaigns, audit log page
-- Week 3: channel plans, dependencies, campaign calendar, conflict checks
-- Week 4: stale and missing checks, isolation tests over every route, first staging deploy
-- Weeks 5 to 7: Brand chat (facts, perspective, citation check), proposals and decisions
-- Weeks 8 to 10: weekly view, digest email, insight-use chain, pilot
+| Setting | Switches on |
+|---|---|
+| `ANTHROPIC_API_KEY` | Written Brand chat answers, brief reading and a meaning check for similar work (Claude Opus 5.5). Without it the built-in rules are used. |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Real Google Analytics 4 and Search Console figures. Give the service account read access to each property. |
+| `BRAND_ASSISTANT_URL`, `BRAND_ASSISTANT_TOKEN` | The nightly pull of Brand Assistant signals. Files can always be imported by hand. |
+
+## The demo site
+
+`render.yaml` turns on `DEMO_MODE`. After each deploy the seed step loads the demo brands into an
+empty database (it never touches one that already has data). Sign-in links for the demo people
+(addresses ending in `.test`, which can never receive real email) appear in the demo mailbox at
+`/dev/mail`, so anyone with the address can try the demo as Maya, Leah and the others. Real people
+need the email service (`EMAIL_API_KEY`, `EMAIL_FROM`). Set `DEMO_MODE` to `off` before real teams
+use the site.
+
+## Not yet tried against the real services
+
+These are built and tested against stand-ins, and need real accounts to try end to end: Claude
+answers (the tests use the built-in rules), Google Analytics and Search Console (the tests use sample
+figures), sending email through Resend, a live Brand Assistant feed, and the Render cron jobs.

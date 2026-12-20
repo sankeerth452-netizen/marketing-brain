@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
+import { Geist, Newsreader } from "next/font/google";
 import "./globals.css";
+
+const sans = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const display = Newsreader({ subsets: ["latin"], variable: "--font-newsreader", display: "swap", axes: ["opsz"] });
 
 export const metadata: Metadata = {
   title: { default: "Marketing Brain", template: "%s · Marketing Brain" },
@@ -9,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-AU">
+    <html lang="en-AU" className={`${sans.variable} ${display.variable}`}>
       <body>{children}</body>
     </html>
   );

@@ -7,6 +7,10 @@ const compat = new FlatCompat({ baseDirectory: dirname(fileURLToPath(import.meta
 const config = [
   { ignores: [".next/**", "node_modules/**", "next-env.d.ts", ".dev-mail/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    // A leading underscore marks an argument or value that is deliberately unused.
+    rules: { "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" }] },
+  },
 ];
 
 export default config;

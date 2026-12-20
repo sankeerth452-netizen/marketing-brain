@@ -1,14 +1,17 @@
-// Marketing Brain data model: the base (who belongs where, and channel updates).
+// Marketing Brain data model: who belongs where, the shared plan, channel updates, decisions,
+// follow-up, chat, billing and analytics.
 // Rule: every table holding brand data carries brandId, and only src/lib/data/ queries those tables.
 // Extra database rules that Prisma cannot express (CHECK constraints) live in the migration SQL.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
 }
 
 /// Brand staff have no agency; agency staff always do (enforced by a CHECK constraint).
@@ -57,11 +60,31 @@ model Brand {
   staleAfterDays Int      @default(14)
   createdAt      DateTime @default(now())
 
-  memberships  Membership[]
-  channels     Channel[]
-  appointments Appointment[]
-  updates      Update[]
-  auditEvents  AuditEvent[]
+  memberships         Membership[]
+  channels            Channel[]
+  appointments        Appointment[]
+  updates             Update[]
+  auditEvents         AuditEvent[]
+  strategyItems       StrategyItem[]
+  decisions           Decision[]
+  campaigns           Campaign[]
+  plans               ChannelPlan[]
+  dependencies        Dependency[]
+  proposals           Proposal[]
+  tasks               Task[]
+  launches            Launch[]
+  outcomes            Outcome[]
+  insightUses         InsightUse[]
+  briefs              Brief[]
+  conversations       Conversation[]
+  notifications       Notification[]
+  usageEvents         UsageEvent[]
+  apiKeys             ApiKey[]
+  feeSchedules        FeeSchedule[]
+  invoices            Invoice[]
+  analytics           AnalyticsSource[]
+  factsCache          FactsCache[]
+  similarityDecisions SimilarityDecision[]
 }
 
 model Agency {
@@ -72,6 +95,10 @@ model Agency {
   memberships  Membership[]
   appointments Appointment[]
   updates      Update[]
+  plans        ChannelPlan[]
+  proposals    Proposal[]
+  apiKeys      ApiKey[]
+  feeSchedules FeeSchedule[]
 }
 
 model User {
@@ -85,28 +112,33 @@ model User {
   lastSignInAt   DateTime?
   createdAt      DateTime  @default(now())
 
-  memberships Membership[] @relation("MemberUser")
-  invited     Membership[] @relation("MemberInvitedBy")
-  loginTokens LoginToken[]
-  updates     Update[]
+  memberships   Membership[]   @relation("MemberUser")
+  invited       Membership[]   @relation("MemberInvitedBy")
+  loginTokens   LoginToken[]
+  updates       Update[]
+  notifications Notification[]
+  conversations Conversation[]
 }
 
 /// One person's access to one brand. Read on every request, so revoking takes effect on the next click.
 model Membership {
-  id            String        @id @default(cuid())
-  userId        String
-  brandId       String
-  agencyId      String?
-  role          Role
-  financeAccess FinanceAccess @default(none)
-  invitedById   String?
-  createdAt     DateTime      @default(now())
-  revokedAt     DateTime?
+  id               String        @id @default(cuid())
+  userId           String
+  brandId          String
+  agencyId         String?
+  role             Role
+  financeAccess    FinanceAccess @default(none)
+  /// The channel Brand chat answers for by default (e.g. CRM for the CRM manager).
+  defaultChannelId String?
+  invitedById      String?
+  createdAt        DateTime      @default(now())
+  revokedAt        DateTime?
 
-  user      User    @relation("MemberUser", fields: [userId], references: [id], onDelete: Cascade)
-  brand     Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  agency    Agency? @relation(fields: [agencyId], references: [id], onDelete: Restrict)
-  invitedBy User?   @relation("MemberInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  user           User     @relation("MemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  brand          Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  agency         Agency?  @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  invitedBy      User?    @relation("MemberInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  defaultChannel Channel? @relation(fields: [defaultChannelId], references: [id], onDelete: SetNull)
 
   @@unique([userId, brandId])
   @@index([brandId])
@@ -120,9 +152,17 @@ model Channel {
   name      String
   sortOrder Int    @default(0)
 
-  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  appointments Appointment[]
-  updates      Update[]
+  brand         Brand             @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  appointments  Appointment[]
+  updates       Update[]
+  members       Membership[]
+  plans         ChannelPlan[]
+  dependencies  Dependency[]
+  proposalsFrom Proposal[]        @relation("ProposalFrom")
+  receiving     ProposalChannel[]
+  tasks         Task[]
+  insightUses   InsightUse[]
+  feeSchedules  FeeSchedule[]
 
   @@unique([brandId, slug])
 }
@@ -162,34 +202,45 @@ model LoginToken {
 
 /// A dated channel update or finding.
 model Update {
-  id         String     @id @default(cuid())
-  brandId    String
+  id             String     @id @default(cuid())
+  brandId        String
   /// The agency that posted it; empty when brand staff posted it.
-  agencyId   String?
-  channelId  String
-  kind       UpdateKind
-  scope      Scope
-  title      String
-  body       String
-  observedOn DateTime   @db.Date
-  sourceRef  String
-  sourceUrl  String?
-  ownerId    String
+  agencyId       String?
+  channelId      String
+  kind           UpdateKind
+  scope          Scope
+  title          String
+  body           String
+  observedOn     DateTime   @db.Date
+  sourceRef      String
+  sourceUrl      String?
+  /// The shared campaign this belongs to, if any.
+  campaignId     String?
+  /// Who it is about, in plain words (e.g. "Women shopping for summer workwear").
+  audience       String?
+  /// For imports: the source dataset's version, so freshness can be shown.
+  datasetVersion String?
+  ownerId        String
   /// "manual" for posts from the app; later "brand_assistant" for imported signals.
-  origin     String     @default("manual")
+  origin         String     @default("manual")
   /// For manual posts, the form's one-time key; for imports, the source's own ID. Makes repeats harmless.
-  externalId String?
-  sharedAt   DateTime?
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
+  externalId     String?
+  sharedAt       DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
 
-  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  agency  Agency? @relation(fields: [agencyId], references: [id], onDelete: Restrict)
-  channel Channel @relation(fields: [channelId], references: [id], onDelete: Restrict)
-  owner   User    @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  brand           Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  agency          Agency?          @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  channel         Channel          @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  owner           User             @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  campaign        Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  proposalSources ProposalSource[]
+  uses            InsightUse[]
 
   @@unique([brandId, origin, externalId])
   @@index([brandId, scope, observedOn])
+  @@index([campaignId])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Update_title_trgm")
 }
 
 /// Who did what, and when.
@@ -206,4 +257,814 @@ model AuditEvent {
   brand Brand? @relation(fields: [brandId], references: [id], onDelete: Cascade)
 
   @@index([brandId, createdAt])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shared strategy (brand memory). Each change makes a new version row; lineageId ties versions
+// of the same item together, so "what are we aiming for now" and "what were we aiming for last
+// quarter" are both answerable with dates. Everyone on the brand can read it; the brand lead edits.
+// ---------------------------------------------------------------------------------------------
+
+enum StrategyKind {
+  goal
+  audience
+  positioning
+  message
+  moment
+  measure
+}
+
+model StrategyItem {
+  id            String       @id @default(cuid())
+  brandId       String
+  lineageId     String
+  version       Int
+  kind          StrategyKind
+  title         String
+  body          String       @default("")
+  /// For goals and success measures.
+  metric        String?
+  baseline      String?
+  target        String?
+  ownerId       String?
+  /// For commercial moments: the date it happens.
+  happensOn     DateTime?    @db.Date
+  effectiveFrom DateTime     @db.Date
+  /// Empty while this is the current version.
+  effectiveTo   DateTime?    @db.Date
+  /// Why this version was made.
+  reason        String       @default("")
+  sourceUrl     String?
+  createdById   String
+  createdAt     DateTime     @default(now())
+
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  formKey String?
+
+  @@unique([lineageId, version])
+  @@unique([brandId, createdById, formKey])
+  @@index([brandId, kind])
+}
+
+enum DecisionOutcome {
+  approved
+  rejected
+  superseded
+}
+
+/// A decision and the reason for it, so later questions can be answered with the dated record.
+model Decision {
+  id          String          @id @default(cuid())
+  brandId     String
+  title       String
+  outcome     DecisionOutcome
+  reason      String
+  decidedOn   DateTime        @db.Date
+  decidedById String
+  proposalId  String?         @unique
+  sourceUrl   String?
+  createdAt   DateTime        @default(now())
+
+  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  proposal Proposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  formKey  String?
+
+  @@unique([brandId, decidedById, formKey])
+  @@index([brandId, decidedOn])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Campaigns and channel plans
+// ---------------------------------------------------------------------------------------------
+
+enum CampaignStatus {
+  planning
+  live
+  reviewed
+}
+
+model Campaign {
+  id        String         @id @default(cuid())
+  brandId   String
+  name      String
+  summary   String         @default("")
+  startsOn  DateTime       @db.Date
+  endsOn    DateTime       @db.Date
+  launchOn  DateTime?      @db.Date
+  status    CampaignStatus @default(planning)
+  ownerId   String
+  createdAt DateTime       @default(now())
+
+  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  plans        ChannelPlan[]
+  dependencies Dependency[]
+  updates      Update[]
+  proposals    Proposal[]
+  tasks        Task[]
+  launches     Launch[]
+  formKey      String?
+
+  @@unique([brandId, ownerId, formKey])
+  @@index([brandId, startsOn])
+}
+
+enum PlanStatus {
+  planned
+  live
+  reviewed
+}
+
+/// One team's plan for one channel on a campaign. Several teams can each have a plan on the same
+/// channel. The plan's content lives in versions, so every change (and who agreed it) is kept.
+model ChannelPlan {
+  id             String   @id @default(cuid())
+  brandId        String
+  campaignId     String
+  channelId      String
+  /// Empty when the brand team owns the plan.
+  agencyId       String?
+  /// agency_private while it is a draft; brand_shared once shared. Never finance_restricted.
+  scope          Scope    @default(brand_shared)
+  currentVersion Int      @default(1)
+  createdById    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  brand        Brand                @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  campaign     Campaign             @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  channel      Channel              @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  agency       Agency?              @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  versions     ChannelPlanVersion[]
+  dependencies Dependency[]         @relation("DependencyNeededBy")
+  proposals    Proposal[]
+  tasks        Task[]
+  insightUses  InsightUse[]
+  formKey      String?
+
+  @@unique([brandId, createdById, formKey])
+  @@index([brandId, campaignId])
+}
+
+model ChannelPlanVersion {
+  id               String     @id @default(cuid())
+  planId           String
+  version          Int
+  title            String
+  objective        String
+  audience         String
+  /// The message this plan carries. messageLineageId points at an approved brand message when it uses one.
+  message          String
+  messageLineageId String?
+  /// The working brief: what will be made and how.
+  brief            String     @default("")
+  assets           String     @default("")
+  startsOn         DateTime   @db.Date
+  endsOn           DateTime   @db.Date
+  launchOn         DateTime?  @db.Date
+  status           PlanStatus @default(planned)
+  ownerId          String
+  changeNote       String     @default("")
+  /// Set when an approved proposal made this version, so the change is applied exactly once.
+  proposalId       String?    @unique
+  createdById      String
+  createdAt        DateTime   @default(now())
+
+  plan     ChannelPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  proposal Proposal?   @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+
+  @@unique([planId, version])
+}
+
+enum DependencyStatus {
+  open
+  done
+}
+
+/// Something a plan needs from someone (e.g. a landing page). No owner = flagged as unassigned.
+model Dependency {
+  id             String           @id @default(cuid())
+  brandId        String
+  campaignId     String
+  neededByPlanId String?
+  title          String
+  neededOn       DateTime?        @db.Date
+  ownerChannelId String?
+  ownerUserId    String?
+  status         DependencyStatus @default(open)
+  createdById    String
+  createdAt      DateTime         @default(now())
+
+  brand        Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  campaign     Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  neededByPlan ChannelPlan? @relation("DependencyNeededBy", fields: [neededByPlanId], references: [id], onDelete: SetNull)
+  ownerChannel Channel?     @relation(fields: [ownerChannelId], references: [id], onDelete: SetNull)
+  proposals    Proposal[]
+  formKey      String?
+
+  @@unique([brandId, createdById, formKey])
+  @@index([brandId, status])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Proposals: a suggested change, with the findings behind it, routed to a decision owner.
+// ---------------------------------------------------------------------------------------------
+
+enum ProposalStatus {
+  draft
+  pending
+  accepted
+  amended
+  deferred
+  dismissed
+}
+
+model Proposal {
+  id                 String         @id @default(cuid())
+  brandId            String
+  campaignId         String?
+  title              String
+  rationale          String
+  /// The change itself, in plain words.
+  change             String
+  /// Structured edits to apply when accepted (validated in code), e.g. { brief, launchOn }.
+  planChanges        Json?
+  targetPlanId       String?
+  targetDependencyId String?
+  /// The channel whose finding prompted this.
+  fromChannelId      String?
+  /// The agency that proposed it; empty for brand staff. Drafts are visible only to them.
+  agencyId           String?
+  createdById        String
+  decisionOwnerId    String
+  dueOn              DateTime?      @db.Date
+  status             ProposalStatus @default(draft)
+  routedAt           DateTime?
+  decidedById        String?
+  decidedAt          DateTime?
+  decisionNote       String?
+  /// When accepted: the date the change should be reviewed.
+  reviewOn           DateTime?      @db.Date
+  /// The form's one-time key, so a double submit makes one proposal.
+  formKey            String?
+  /// Set when the proposal came from a suggested opportunity, so that suggestion isn't offered again.
+  opportunityKey     String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  brand            Brand               @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  campaign         Campaign?           @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  targetPlan       ChannelPlan?        @relation(fields: [targetPlanId], references: [id], onDelete: SetNull)
+  targetDependency Dependency?         @relation(fields: [targetDependencyId], references: [id], onDelete: SetNull)
+  fromChannel      Channel?            @relation("ProposalFrom", fields: [fromChannelId], references: [id], onDelete: SetNull)
+  agency           Agency?             @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  sources          ProposalSource[]
+  receiving        ProposalChannel[]
+  planVersion      ChannelPlanVersion?
+  task             Task?
+  decision         Decision?
+  insightUses      InsightUse[]
+
+  @@unique([brandId, createdById, formKey])
+  @@index([brandId, status])
+  @@index([brandId, opportunityKey])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Proposal_title_trgm")
+}
+
+model ProposalSource {
+  proposalId String
+  updateId   String
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  update   Update   @relation(fields: [updateId], references: [id], onDelete: Cascade)
+
+  @@id([proposalId, updateId])
+}
+
+model ProposalChannel {
+  proposalId String
+  channelId  String
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  channel  Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([proposalId, channelId])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tasks and launches. A launch is one measurable change: several tasks can sit under it, it has
+// its own release date (separate from when tasks were completed), and its outcome is counted once.
+// ---------------------------------------------------------------------------------------------
+
+enum TaskStatus {
+  todo
+  doing
+  done
+  cancelled
+}
+
+model Task {
+  id             String     @id @default(cuid())
+  brandId        String
+  title          String
+  detail         String     @default("")
+  status         TaskStatus @default(todo)
+  campaignId     String?
+  planId         String?
+  launchId       String?
+  briefId        String?
+  ownerChannelId String?
+  creatorId      String
+  assigneeId     String?
+  implementerId  String?
+  startsOn       DateTime?  @db.Date
+  dueOn          DateTime?  @db.Date
+  completedOn    DateTime?  @db.Date
+  reviewOn       DateTime?  @db.Date
+  assets         String     @default("")
+  /// Exactly one task per approved proposal, and one per approved brief suggestion.
+  proposalId     String?    @unique
+  briefItemId    String?    @unique
+  followUpOfId   String?
+  formKey        String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  brand        Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  campaign     Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  plan         ChannelPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  launch       Launch?          @relation(fields: [launchId], references: [id], onDelete: SetNull)
+  brief        Brief?           @relation(fields: [briefId], references: [id], onDelete: SetNull)
+  ownerChannel Channel?         @relation(fields: [ownerChannelId], references: [id], onDelete: SetNull)
+  proposal     Proposal?        @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  briefItem    BriefItem?       @relation(fields: [briefItemId], references: [id], onDelete: SetNull)
+  followUpOf   Task?            @relation("FollowUp", fields: [followUpOfId], references: [id], onDelete: SetNull)
+  followUps    Task[]           @relation("FollowUp")
+  dependsOn    TaskDependency[] @relation("TaskNeeds")
+  neededBy     TaskDependency[] @relation("TaskNeededBy")
+
+  @@unique([brandId, creatorId, formKey])
+  @@index([brandId, status])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Task_title_trgm")
+}
+
+model TaskDependency {
+  taskId      String
+  dependsOnId String
+
+  task      Task @relation("TaskNeeds", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOn Task @relation("TaskNeededBy", fields: [dependsOnId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, dependsOnId])
+}
+
+enum Direction {
+  up
+  down
+}
+
+enum Comparison {
+  before_after
+  new_page
+}
+
+model Launch {
+  id            String     @id @default(cuid())
+  brandId       String
+  campaignId    String?
+  title         String
+  /// Pages, page groups or campaign IDs affected, one per entry.
+  targets       String[]
+  kpi           String
+  metric        String     @default("sessions")
+  direction     Direction  @default(up)
+  comparison    Comparison @default(before_after)
+  releasedOn    DateTime?  @db.Date
+  reviewOn      DateTime?  @db.Date
+  createdById   String
+  implementerId String?
+  createdAt     DateTime   @default(now())
+
+  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  tasks    Task[]
+  outcome  Outcome?
+  formKey  String?
+
+  @@unique([brandId, createdById, formKey])
+  @@index([brandId, reviewOn])
+}
+
+enum OutcomeResult {
+  gain
+  decline
+  flat
+  inconclusive
+}
+
+enum EvidenceStrength {
+  strong
+  moderate
+  weak
+}
+
+/// The reviewed result of a launch, counted once however many tasks sat under it.
+model Outcome {
+  id           String           @id @default(cuid())
+  brandId      String
+  launchId     String?          @unique
+  title        String
+  result       OutcomeResult
+  strength     EvidenceStrength
+  summary      String
+  /// What else might explain it (e.g. "a promotion ran at the same time").
+  caveat       String           @default("")
+  baseline     String?
+  current      String?
+  reviewedOn   DateTime         @db.Date
+  reviewedById String
+  approved     Boolean          @default(false)
+  approvedById String?
+  createdAt    DateTime         @default(now())
+
+  brand       Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  launch      Launch?      @relation(fields: [launchId], references: [id], onDelete: SetNull)
+  insightUses InsightUse[]
+
+  @@index([brandId, reviewedOn])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Outcome_title_trgm")
+}
+
+/// "Team X used finding Y in its work": the thread from a finding to another channel's plan and
+/// the reviewed result.
+model InsightUse {
+  id           String   @id @default(cuid())
+  brandId      String
+  updateId     String
+  /// The channel that used it.
+  channelId    String
+  planId       String?
+  proposalId   String?
+  outcomeId    String?
+  action       String
+  usedOn       DateTime @db.Date
+  recordedById String
+  createdAt    DateTime @default(now())
+
+  brand    Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  update   Update       @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  channel  Channel      @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  plan     ChannelPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  proposal Proposal?    @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  outcome  Outcome?     @relation(fields: [outcomeId], references: [id], onDelete: SetNull)
+  formKey  String?
+
+  @@unique([updateId, channelId, proposalId])
+  @@unique([brandId, recordedById, formKey])
+  @@index([brandId, usedOn])
+}
+
+/// "This match is a different piece of work" (or "this is a follow-up"), so noisy matches can be tuned.
+model SimilarityDecision {
+  id         String   @id @default(cuid())
+  brandId    String
+  userId     String
+  draftTitle String
+  matchType  String
+  matchId    String
+  choice     String
+  createdAt  DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, matchType, matchId])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Briefs: pasted text, the parts pulled out of it, and suggested tasks to approve one by one.
+// ---------------------------------------------------------------------------------------------
+
+model Brief {
+  id          String   @id @default(cuid())
+  brandId     String
+  lineageId   String
+  version     Int      @default(1)
+  title       String
+  body        String
+  /// { goals, deliverables, constraints, questions }
+  extracted   Json?
+  createdById String
+  formKey     String?
+  createdAt   DateTime @default(now())
+
+  brand Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  items BriefItem[]
+  tasks Task[]
+
+  @@unique([lineageId, version])
+  @@unique([brandId, createdById, formKey])
+}
+
+enum BriefItemStatus {
+  proposed
+  approved
+  rejected
+}
+
+model BriefItem {
+  id                 String          @id @default(cuid())
+  briefId            String
+  position           Int
+  title              String
+  rationale          String
+  suggestedChannelId String?
+  dependency         String          @default("")
+  kpi                String          @default("")
+  reviewAfterDays    Int             @default(28)
+  supportingIds      String[]
+  status             BriefItemStatus @default(proposed)
+  decidedById        String?
+  decidedAt          DateTime?
+  rejectReason       String?
+
+  brief Brief @relation(fields: [briefId], references: [id], onDelete: Cascade)
+  task  Task?
+
+  @@unique([briefId, position])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Brand chat. Answers are stored with the records they cite; when a saved answer is opened, each
+// cited record is checked again against the reader's current access.
+// ---------------------------------------------------------------------------------------------
+
+model Conversation {
+  id         String    @id @default(cuid())
+  brandId    String
+  userId     String
+  title      String
+  /// The channel the answers are written for; empty = the whole brand.
+  channelId  String?
+  campaignId String?
+  fromDay    DateTime? @db.Date
+  toDay      DateTime? @db.Date
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  brand    Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([brandId, userId, updatedAt])
+}
+
+model ChatMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String
+  text           String
+  /// The structured answer (assistant messages only).
+  answer         Json?
+  /// "type:id" for every record the answer may cite.
+  citedRefs      String[]
+  channelId      String?
+  formKey        String?
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, formKey])
+}
+
+/// The brand-wide facts step of a chat answer, cached so every role gets the same facts.
+model FactsCache {
+  id        String   @id @default(cuid())
+  brandId   String
+  key       String
+  facts     Json
+  createdAt DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, key])
+}
+
+/// What each Claude call cost, for the spend ledger.
+model UsageEvent {
+  id           String   @id @default(cuid())
+  brandId      String
+  userId       String?
+  feature      String
+  model        String
+  inputTokens  Int
+  outputTokens Int
+  cachedTokens Int      @default(0)
+  costMicros   Int
+  createdAt    DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, createdAt])
+}
+
+/// In-app notices. One per person, kind and record, so reruns never send a second copy.
+model Notification {
+  id          String    @id @default(cuid())
+  brandId     String
+  userId      String
+  kind        String
+  recordType  String
+  recordId    String
+  title       String
+  link        String
+  /// Finance notices are shown only while the person still has finance access.
+  finance     Boolean   @default(false)
+  readAt      DateTime?
+  dismissedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, recordId])
+  @@index([userId, readAt])
+}
+
+/// Lets a partner's own project tool post findings. Only a hash is stored. A key can read and post
+/// brand-shared work for its agency, and never sees finance records.
+model ApiKey {
+  id          String    @id @default(cuid())
+  brandId     String
+  agencyId    String?
+  name        String
+  prefix      String
+  keyHash     String    @unique
+  createdById String
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  agency  Agency? @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  formKey String?
+
+  @@unique([brandId, createdById, formKey])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Restricted billing. Amounts are whole cents. Only finance users can read these tables, and
+// agency staff only their own agency's rows.
+// ---------------------------------------------------------------------------------------------
+
+enum Cadence {
+  one_off
+  monthly
+  annual
+}
+
+enum Payer {
+  agency_billable
+  client_paid
+}
+
+enum FeeKind {
+  agency_fee
+  media_spend
+}
+
+model FeeSchedule {
+  id               String    @id @default(cuid())
+  brandId          String
+  agencyId         String?
+  channelId        String?
+  label            String
+  kind             FeeKind
+  payer            Payer
+  currency         String    @default("AUD")
+  amountCents      Int
+  cadence          Cadence
+  startsOn         DateTime  @db.Date
+  endsOn           DateTime? @db.Date
+  nextInvoiceOn    DateTime? @db.Date
+  paymentTermsDays Int       @default(14)
+  /// For media spend: what was planned and what was actually spent this period.
+  plannedCents     Int?
+  actualCents      Int?
+  createdById      String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  brand    Brand               @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  agency   Agency?             @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  channel  Channel?            @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  invoices Invoice[]
+  history  FeeScheduleChange[]
+  formKey  String?
+
+  @@unique([brandId, createdById, formKey])
+}
+
+model FeeScheduleChange {
+  id          String   @id @default(cuid())
+  scheduleId  String
+  changedById String
+  summary     String
+  snapshot    Json
+  createdAt   DateTime @default(now())
+
+  schedule FeeSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+}
+
+enum InvoiceStatus {
+  draft
+  issued
+  paid
+}
+
+/// One invoice per schedule occurrence: rerunning the invoice job never makes a second draft.
+model Invoice {
+  id           String        @id @default(cuid())
+  brandId      String
+  scheduleId   String
+  occurrenceOn DateTime      @db.Date
+  amountCents  Int
+  currency     String
+  status       InvoiceStatus @default(draft)
+  dueOn        DateTime      @db.Date
+  issuedOn     DateTime?     @db.Date
+  paidOn       DateTime?     @db.Date
+  createdAt    DateTime      @default(now())
+
+  brand    Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  schedule FeeSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, occurrenceOn])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Analytics: daily figures per page from GA4 or Search Console, with sync history.
+// ---------------------------------------------------------------------------------------------
+
+enum SourceKind {
+  ga4
+  search_console
+  sample
+}
+
+model AnalyticsSource {
+  id            String     @id @default(cuid())
+  brandId       String
+  kind          SourceKind
+  /// GA4 property ID or Search Console site URL.
+  property      String
+  timezone      String     @default("Australia/Sydney")
+  status        String     @default("ok")
+  lastSuccessAt DateTime?
+  dataThrough   DateTime?  @db.Date
+  lastError     String?
+  createdAt     DateTime   @default(now())
+
+  brand   Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  metrics MetricDaily[]
+  runs    SyncRun[]
+  notes   TrackingNote[]
+
+  @@unique([brandId, kind, property])
+}
+
+model MetricDaily {
+  id       String   @id @default(cuid())
+  sourceId String
+  day      DateTime @db.Date
+  page     String
+  metric   String
+  value    Float
+
+  source AnalyticsSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, day, page, metric])
+  @@index([sourceId, page, metric, day])
+}
+
+model SyncRun {
+  id         String    @id @default(cuid())
+  sourceId   String
+  fromDay    DateTime  @db.Date
+  toDay      DateTime  @db.Date
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  status     String    @default("running")
+  rows       Int       @default(0)
+  error      String?
+
+  source AnalyticsSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+}
+
+/// A known tracking change (e.g. a new consent banner), surfaced next to any comparison it overlaps.
+model TrackingNote {
+  id       String   @id @default(cuid())
+  sourceId String
+  day      DateTime @db.Date
+  note     String
+
+  source AnalyticsSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
 }
