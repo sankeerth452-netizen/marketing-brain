@@ -7,12 +7,12 @@ import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { can, type Viewer } from "../access/viewer";
-import { askStructured, claudeAvailable, ClaudeDeclined } from "../ai/claude";
+import { askStructured, ClaudeDeclined } from "../ai/claude";
 import { db } from "../db";
 import { fail, missing, ok, type Result } from "../result";
 import { recordAudit } from "./audit";
 import { createOnce, isUniqueViolation, parseInput, validFormKey } from "./shared";
-import { recordUsage } from "./usage";
+import { claudeAllowed, recordUsage } from "./usage";
 
 export const ExtractSchema = z.object({
   goals: z.array(z.string()),
@@ -87,7 +87,7 @@ export async function importBrief(v: Viewer, raw: unknown, key: string): Promise
   const channels = await db.channel.findMany({ where: { brandId: v.brandId }, select: { id: true, slug: true, name: true } });
   let extracted: Extracted;
   let note: string | null = null;
-  if (claudeAvailable()) {
+  if (await claudeAllowed(v.brandId)) {
     try {
       const { value, usage } = await askStructured({
         system:

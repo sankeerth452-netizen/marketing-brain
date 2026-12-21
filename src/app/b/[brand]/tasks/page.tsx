@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { TaskStatus } from "@prisma/client";
-import { ActionForm } from "@/components/ActionForm";
-import { Channel, Day, Empty, PageHead, Pill } from "@/components/ui";
+import { Day, Empty, PageHead, Pill } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
+import { formatDay } from "@/lib/dates";
 import { namesFor, today as todayOf } from "@/lib/data/shared";
 import { listTasks, TASK_STATUS_LABEL } from "@/lib/data/tasks";
-import { changeTask } from "./actions";
+import { moveTask } from "./actions";
+import { type Lane, TaskBoard } from "./Board";
 import { statusTone } from "./tone";
 
 export const metadata: Metadata = { title: "Tasks" };
@@ -41,38 +42,22 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
         <button className="btn secondary" type="submit">Search</button>
       </form>
       {tab.key === "board" ? (
-        <div className="board">
-          {(["todo", "doing", "done"] as const).map((status) => {
-            const lane = tasks.filter((k) => k.status === status && (status !== "done" || (k.completedOn && +t - +k.completedOn <= 30 * 86_400_000)));
-            return (
-              <section key={status} className={`lane lane-${status}`} aria-label={TASK_STATUS_LABEL[status]}>
-                <h2>{TASK_STATUS_LABEL[status]} <span className="count">{lane.length}</span></h2>
-                {status === "done" && <p className="small muted">The last 30 days.</p>}
-                {lane.map((k) => (
-                  <article key={k.id} className="card task-card">
-                    {k.campaign && <p className="eyebrow">{k.campaign.name}</p>}
-                    <h3><Link href={`${b}/tasks/${k.id}`}>{k.title}</Link></h3>
-                    <p className="meta-line">
-                      {k.ownerChannel && <Channel name={k.ownerChannel.name} slug={k.ownerChannel.slug} />}
-                      <span>{k.assigneeId ? names.get(k.assigneeId) : "Nobody yet"}</span>
-                    </p>
-                    <p className="small muted">
-                      {k.status === "done" ? <>Done <Day d={k.completedOn} today={t} /></> : k.dueOn ? <>Due <Day d={k.dueOn} today={t} /></> : "No due date"}
-                      {k.status !== "done" && k.dueOn && k.dueOn < t && <> <Pill tone="bad">Late</Pill></>}
-                    </p>
-                    <ActionForm action={changeTask.bind(null, v.brandSlug, k.id)} submit="Move" pending="Moving…" className="move-form" buttonClass="btn quiet small">
-                      <label className="sr-only" htmlFor={`status-${k.id}`}>Status for {k.title}</label>
-                      <select id={`status-${k.id}`} name="status" defaultValue={k.status}>
-                        {(["todo", "doing", "done"] as const).map((x) => <option key={x} value={x}>{TASK_STATUS_LABEL[x]}</option>)}
-                      </select>
-                    </ActionForm>
-                  </article>
-                ))}
-                {lane.length === 0 && <p className="lane-empty">Nothing here.</p>}
-              </section>
-            );
-          })}
-        </div>
+        <TaskBoard
+          move={moveTask.bind(null, v.brandSlug)}
+          tasks={tasks
+            .filter((k) => k.status !== "cancelled" && (k.status !== "done" || (k.completedOn && +t - +k.completedOn <= 30 * 86_400_000)))
+            .map((k) => ({
+              id: k.id,
+              title: k.title,
+              status: k.status as Lane,
+              href: `${b}/tasks/${k.id}`,
+              campaign: k.campaign?.name ?? null,
+              channel: k.ownerChannel ? { name: k.ownerChannel.name, slug: k.ownerChannel.slug } : null,
+              assignee: k.assigneeId ? names.get(k.assigneeId) ?? null : null,
+              when: k.status === "done" ? `Done ${formatDay(k.completedOn!, t)}` : k.dueOn ? `Due ${formatDay(k.dueOn, t)}` : "No due date",
+              late: k.status !== "done" && !!k.dueOn && k.dueOn < t,
+            }))}
+        />
       ) : tasks.length === 0 ? (
         <Empty>No tasks here.</Empty>
       ) : (

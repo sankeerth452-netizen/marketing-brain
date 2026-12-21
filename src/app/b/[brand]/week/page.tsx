@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Briefing } from "@/components/Briefing";
 import { Channel, Day, PageHead, Pill, Section } from "@/components/ui";
+import { claudeAvailable } from "@/lib/ai/claude";
 import { viewerFor } from "@/lib/access/page";
 import { RESULT_LABEL } from "@/lib/data/launches";
+import { getBriefing } from "@/lib/data/assist";
 import { weeklyView } from "@/lib/data/weekly";
+import { writeBriefingAction } from "../assist-actions";
 
 export const metadata: Metadata = { title: "This week" };
 
@@ -17,13 +21,14 @@ function Block({ title, empty, n, children, href }: { title: string; empty: stri
 
 export default async function WeekPage({ params }: { params: Promise<{ brand: string }> }) {
   const v = await viewerFor((await params).brand);
-  const w = await weeklyView(v);
+  const [w, briefing] = await Promise.all([weeklyView(v), getBriefing(v)]);
   const t = w.today;
   const b = `/b/${v.brandSlug}`;
   const crossChannels = new Set(w.learningThisMonth.map((u) => u.channel.name));
   return (
     <>
       <PageHead title="This week" sub="One page for the weekly meeting: what's launching, what's blocked, what needs deciding, who's gone quiet and what the teams learned from each other." />
+      <Briefing data={briefing} canWrite={claudeAvailable()} writeAction={writeBriefingAction.bind(null, v.brandSlug)} />
       <div className="stats card">
         <div><div className="stat-label">Launching in the next 2 weeks</div><div className="stat">{w.launches.length}</div></div>
         <div><div className="stat-label">Decisions waiting</div><div className="stat">{w.decisions.length}</div><div className="small muted">{w.decisions.filter((d) => d.overdue).length} overdue</div></div>

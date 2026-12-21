@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import { ActionForm } from "@/components/ActionForm";
+import { DraftButton } from "@/components/DraftButton";
 import { PageHead } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { formatDay } from "@/lib/dates";
@@ -9,6 +10,7 @@ import { decisionOwners, proposablePlans } from "@/lib/data/proposals";
 import { brandChannels, today as todayOf } from "@/lib/data/shared";
 import { approvedMessages } from "@/lib/data/strategy";
 import { listUpdates } from "@/lib/data/updates";
+import { draftProposalAction } from "../../assist-actions";
 import { draftProposal } from "../actions";
 import { ProposalFields } from "../ProposalFields";
 
@@ -32,6 +34,7 @@ export default async function NewProposalPage({ params, searchParams }: { params
           {mine[0] && <input type="hidden" name="fromChannelId" value={mine[0].id} />}
           {q.opportunity && <input type="hidden" name="opportunityKey" value={q.opportunity.slice(0, 300)} />}
           {q.dependency && <input type="hidden" name="targetDependencyId" value={q.dependency.slice(0, 40)} />}
+          <DraftButton action={draftProposalAction.bind(null, v.brandSlug)} hint="Tick the findings it's based on (and the plan, if you know it), then ask for a first draft of the wording." />
           <ProposalFields
             plans={plans.map((p) => ({ id: p.id, label: `${p.campaign.name} · ${p.channel.name}: ${p.versions[0]?.title ?? ""}`, brief: p.versions[0]?.brief ?? "" }))}
             channels={channels}

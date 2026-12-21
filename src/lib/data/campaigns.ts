@@ -392,3 +392,30 @@ export async function calendarItems(v: Viewer, from: Date, to: Date) {
   ]);
   return { campaigns, plans: plans.filter((p) => p.current.endsOn >= from && p.current.startsOn <= to), deps, moments, launches };
 }
+
+export type CalendarEntry = { on: Date; kind: string; tone?: "good" | "warn" | "bad" | "info"; title: string; href: string; who?: string; channelSlug?: string };
+
+/** Every dated thing between two days, in date order: launches, needs, commercial moments and reviews. */
+export async function calendarEntries(v: Viewer, from: Date, to: Date): Promise<CalendarEntry[]> {
+  const { campaigns, plans, deps, moments, launches } = await calendarItems(v, from, to);
+  const b = `/b/${v.brandSlug}`;
+  const items: CalendarEntry[] = [];
+  const within = (d: Date | null) => !!d && d >= from && d <= to;
+  for (const c of campaigns) {
+    if (within(c.startsOn)) items.push({ on: c.startsOn, kind: "Campaign starts", title: c.name, href: `${b}/campaigns/${c.id}` });
+    if (within(c.launchOn)) items.push({ on: c.launchOn!, kind: "Campaign launch", tone: "good", title: c.name, href: `${b}/campaigns/${c.id}` });
+    if (within(c.endsOn)) items.push({ on: c.endsOn, kind: "Campaign ends", title: c.name, href: `${b}/campaigns/${c.id}` });
+  }
+  for (const p of plans) {
+    const who = p.agency?.name ?? "Brand team";
+    if (within(p.current.launchOn)) items.push({ on: p.current.launchOn!, kind: `${p.channel.name} launch`, tone: "good", title: p.current.title, href: `${b}/plans/${p.id}`, who, channelSlug: p.channel.slug });
+    if (within(p.current.startsOn)) items.push({ on: p.current.startsOn, kind: `${p.channel.name} starts`, title: p.current.title, href: `${b}/plans/${p.id}`, who, channelSlug: p.channel.slug });
+  }
+  for (const d of deps) items.push({ on: d.neededOn!, kind: "Needed", tone: d.ownerChannel ? "warn" : "bad", title: d.title, href: `${b}/campaigns/${d.campaign.id}`, who: d.ownerChannel?.name ?? "No owner yet" });
+  for (const m of moments) items.push({ on: m.happensOn!, kind: "Commercial moment", tone: "info", title: m.title, href: `${b}/strategy/${m.lineageId}` });
+  for (const l of launches) {
+    if (within(l.releasedOn)) items.push({ on: l.releasedOn!, kind: "Released", tone: "good", title: l.title, href: `${b}/launches/${l.id}` });
+    if (within(l.reviewOn)) items.push({ on: l.reviewOn!, kind: "Review due", tone: "warn", title: l.title, href: `${b}/launches/${l.id}` });
+  }
+  return items.sort((a, z) => a.on.getTime() - z.on.getTime());
+}

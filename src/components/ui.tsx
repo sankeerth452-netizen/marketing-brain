@@ -113,3 +113,26 @@ export function Progress({ value, label }: { value: number | null; label: string
     </div>
   );
 }
+
+const AVATAR_TONES: [string, string][] = [
+  ["#e6efe9", "#1d5a45"],
+  ["#e8f0f8", "#2b5f8f"],
+  ["#fbf0df", "#8a4f0e"],
+  ["#efeaf7", "#57408a"],
+  ["#fbeceb", "#a3302a"],
+  ["#edf0e4", "#4d5a26"],
+];
+
+/** A person's initials in a soft circle; the colour always matches the same name. */
+export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const initials = ((words[0]?.[0] ?? "?") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const [bg, fg] = AVATAR_TONES[h % AVATAR_TONES.length];
+  return (
+    <span className="avatar" style={{ width: size, height: size, fontSize: Math.round(size * 0.4), background: bg, color: fg }} aria-hidden>
+      {initials}
+    </span>
+  );
+}

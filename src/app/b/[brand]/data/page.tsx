@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
-import { Day, Field, PageHead, Pill, Section } from "@/components/ui";
+import { Day, Field, PageHead, Pill, Progress, Section } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { isBrandLead, isBrandStaff } from "@/lib/access/viewer";
 import { claudeAvailable, MODEL } from "@/lib/ai/claude";
@@ -10,12 +10,12 @@ import { formatDay, toDay } from "@/lib/dates";
 import { listSources, SOURCE_LABEL } from "@/lib/data/analytics";
 import { assistantFreshness } from "@/lib/data/brandAssistant";
 import { addDays, today as todayOf } from "@/lib/data/shared";
-import { usageSummary } from "@/lib/data/usage";
+import { aiMonthlyLimitUsd, aiSpendThisMonthUsd, usageSummary } from "@/lib/data/usage";
 import { connectSource, importAssistant, noteTracking, refreshSource } from "./actions";
 
 export const metadata: Metadata = { title: "Data sources" };
 
-const FEATURE: Record<string, string> = { chat_facts: "Brand chat (shared facts)", chat_answer: "Brand chat (answers)", brief_import: "Reading briefs", similar_work: "Similar-work check" };
+const FEATURE: Record<string, string> = { chat_facts: "Brand chat (shared facts)", chat_answer: "Brand chat (answers)", brief_import: "Reading briefs", similar_work: "Similar-work check", weekly_briefing: "Weekly briefing", proposal_draft: "Proposal drafts", result_draft: "Result drafts", report_draft: "Report summary drafts" };
 
 export default async function DataPage({ params }: { params: Promise<{ brand: string }> }) {
   const v = await viewerFor((await params).brand);
@@ -23,6 +23,7 @@ export default async function DataPage({ params }: { params: Promise<{ brand: st
   const t = todayOf(v);
   const [sources, assistant, usage] = await Promise.all([listSources(v), assistantFreshness(v), isBrandLead(v) ? usageSummary(v, addDays(t, -30)) : Promise.resolve([])]);
   const totalCost = usage.reduce((n, u) => n + u.costMicros, 0) / 1_000_000;
+  const [monthSpend, monthLimit] = [isBrandLead(v) ? await aiSpendThisMonthUsd(v.brandId) : 0, aiMonthlyLimitUsd()];
   const google = googleAccountEmail();
   return (
     <>
@@ -106,9 +107,11 @@ export default async function DataPage({ params }: { params: Promise<{ brand: st
       {isBrandLead(v) && (
         <Section title="AI use in the last 30 days">
           <div className="card">
-            {!claudeAvailable() ? <p className="small muted">Claude isn&apos;t connected, so features use simple rules and cost nothing.</p> : (
+            {!claudeAvailable() ? <p className="small muted">Claude isn&apos;t connected, so the briefing, drafts, chat and brief reading use simple rules and cost nothing. Once it&apos;s connected, each brand has a monthly limit of US${monthLimit.toFixed(0)}; past it, features go back to simple rules until the next month.</p> : (
               <>
                 <p className="small muted" style={{ marginBottom: 8 }}>Model: {MODEL}. Estimated cost: US${totalCost.toFixed(2)}.</p>
+                <p className="small" style={{ marginBottom: 6 }}>This month: US${monthSpend.toFixed(2)} of the US${monthLimit.toFixed(0)} monthly limit.{monthSpend >= monthLimit ? " The limit is reached, so features use simple rules until next month." : ""}</p>
+                <Progress value={Math.min(1, monthSpend / monthLimit)} label="This month's AI spend against the limit" />
                 <table className="list">
                   <thead><tr><th>Feature</th><th>Uses</th><th>Estimated cost</th></tr></thead>
                   <tbody>

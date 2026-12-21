@@ -4,12 +4,14 @@ import { randomUUID } from "node:crypto";
 import { ArrowUpRight } from "lucide-react";
 import type { Coverage, OutcomeScore, OutcomeUnit } from "@prisma/client";
 import { ActionForm } from "@/components/ActionForm";
+import { TargetChart } from "@/components/charts";
 import { Day, Empty, Field, MonthBar, PageHead, Pill, Progress, Section } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { can } from "@/lib/access/viewer";
 import { formatMonth, monthEnd, monthStart, parseMonth, toDay, toMonth } from "@/lib/dates";
 import { brandProfile, COVERAGE_LABEL, formatOutcome, listFollowUps, listScores, progress, UNIT_LABEL } from "@/lib/data/review";
 import { today as todayOf } from "@/lib/data/shared";
+import { outcomeTrend } from "@/lib/data/trends";
 import { addFollowUpAction, saveProfileAction, saveScoreAction, updateFollowUpAction } from "./actions";
 
 export const metadata: Metadata = { title: "Account review" };
@@ -57,7 +59,7 @@ export default async function ReviewPage({ params, searchParams }: Props) {
   const t = todayOf(v);
   const month = parseMonth((await searchParams).month) ?? monthStart(t);
   const ym = toMonth(month);
-  const [profile, scores, followUps] = await Promise.all([brandProfile(v), listScores(v, month), listFollowUps(v, month)]);
+  const [profile, scores, followUps, trend] = await Promise.all([brandProfile(v), listScores(v, month), listFollowUps(v, month), outcomeTrend(v)]);
   const team = can(v, "review_account");
   const lead = can(v, "decide");
   const unit = profile.outcomeUnit ?? "money";
@@ -97,6 +99,14 @@ export default async function ReviewPage({ params, searchParams }: Props) {
           </details>
         )}
       </section>
+
+      {trend && trend.points.length > 1 && (
+        <Section title={`${trend.metric}, month by month`}>
+          <div className="card">
+            <TargetChart points={trend.points.map((p) => ({ label: p.label, target: p.target, observed: p.observed, partial: p.coverage !== "reconciled" }))} unit={trend.unit} metric={trend.metric} height={220} />
+          </div>
+        </Section>
+      )}
 
       <MonthBar month={month} />
 

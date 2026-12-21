@@ -1,31 +1,62 @@
 import Link from "next/link";
+import { Info } from "lucide-react";
+import { ActivityFeed } from "@/components/ActivityFeed";
+import { Briefing } from "@/components/Briefing";
+import { TargetChart, WeeklyChart } from "@/components/charts";
+import { Tip } from "@/components/Tip";
 import { UpdateCard } from "@/components/UpdateCard";
 import { channelClass, Day, Pill, Progress } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { ROLE_LABEL } from "@/lib/access/viewer";
+import { claudeAvailable } from "@/lib/ai/claude";
+import { formatValue } from "@/lib/format";
 import { ago, formatDay } from "@/lib/dates";
+import { getBriefing } from "@/lib/data/assist";
+import { calendarEntries } from "@/lib/data/campaigns";
 import { listChannelCover } from "@/lib/data/channels";
 import { overviewStats } from "@/lib/data/overview";
 import { myOpenDecisions } from "@/lib/data/proposals";
-import { today as todayOf } from "@/lib/data/shared";
+import { addDays, today as todayOf } from "@/lib/data/shared";
 import { listStrategy, STRATEGY_KIND_SINGULAR } from "@/lib/data/strategy";
 import { listTasks, TASK_STATUS_LABEL } from "@/lib/data/tasks";
+import { outcomeTrend, recentActivity, weeklyActivity } from "@/lib/data/trends";
 import { channelFreshness, listUpdates } from "@/lib/data/updates";
+import { writeBriefingAction } from "./assist-actions";
+
+/** "Good morning" in the brand's own time zone. */
+function greeting(timeZone: string) {
+  const hour = Number(new Intl.DateTimeFormat("en-AU", { timeZone, hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 type Props = { params: Promise<{ brand: string }> };
 
 export default async function BrandOverview({ params }: Props) {
   const v = await viewerFor((await params).brand);
   const today = todayOf(v);
-  const [cover, updates, decisions, myTasks, strategy, freshness, stats] = await Promise.all([
+  const [cover, updates, decisions, myTasks, strategy, freshness, stats, trend, weekly, activity, coming, briefing] = await Promise.all([
     listChannelCover(v),
-    listUpdates(v, { limit: 6 }),
+    listUpdates(v, { limit: 4 }),
     myOpenDecisions(v),
     listTasks(v, { status: ["todo", "doing"], assigneeId: v.userId }),
     listStrategy(v),
     channelFreshness(v),
     overviewStats(v),
+    outcomeTrend(v),
+    weeklyActivity(v),
+    recentActivity(v, 6),
+    calendarEntries(v, today, addDays(today, 21)),
+    getBriefing(v),
   ]);
+  const latest = trend?.points[trend.points.length - 1];
+  const weekTotal = weekly.weeks.reduce((n, w) => n + w.total, 0);
+  const busiest = weekly.channels
+    .map((c) => ({ ...c, n: weekly.weeks.reduce((n, w) => n + Number(w[c.slug] ?? 0), 0) }))
+    .sort((a, z) => z.n - a.n)[0];
+  const toDecide = decisions.filter((d) => d.status === "pending").length;
+  const waiting = [toDecide ? plural(toDecide, "decision") : null, myTasks.length ? plural(myTasks.length, "task") : null].filter(Boolean).join(" and ");
   const deliveryShare = stats.delivery.due ? stats.delivery.done / stats.delivery.due : null;
   const b = `/b/${v.brandSlug}`;
   const aims = strategy.filter((s) => s.kind === "goal" || s.kind === "message").slice(0, 4);
@@ -34,8 +65,11 @@ export default async function BrandOverview({ params }: Props) {
     <>
       <div className="page-head">
         <div>
-          <h1>{v.brandName}</h1>
-          <p className="sub">You&apos;re here as {ROLE_LABEL[v.role].toLowerCase()}{v.agencyName ? ` for ${v.agencyName}` : ""}.</p>
+          <p className="eyebrow">{v.brandName}{v.agencyName ? ` · ${v.agencyName}` : ""}</p>
+          <h1>{greeting(v.brandTimezone)}, {v.userName.split(" ")[0]}</h1>
+          <p className="sub">
+            You&apos;re here as {ROLE_LABEL[v.role].toLowerCase()}. {waiting ? <>{waiting} {toDecide + myTasks.length === 1 ? "is" : "are"} waiting on you.</> : "Nothing is waiting on you."}
+          </p>
         </div>
         <div className="actions">
           <Link className="btn secondary" href={`${b}/chat`}>Ask the brand</Link>
@@ -45,30 +79,91 @@ export default async function BrandOverview({ params }: Props) {
 
       <div className="kpis" role="list" aria-label="The brand at a glance">
         <Link role="listitem" className="kpi" href={`${b}/tasks?tab=board`}>
-          <span className="kpi-label">Open tasks</span>
+          <span className="kpi-label">Open tasks <Tip text="Tasks to do or in progress, across every team."><Info aria-hidden className="kpi-info" /></Tip></span>
           <span className="kpi-value">{stats.openTasks}</span>
           <span className="kpi-note">{stats.lateTasks ? <span className="over">{stats.lateTasks} past due</span> : "None past due"}</span>
         </Link>
         <Link role="listitem" className="kpi" href={`${b}/proposals`}>
-          <span className="kpi-label">Waiting for a decision</span>
+          <span className="kpi-label">Waiting for a decision <Tip text="Proposals sent to the brand team that haven't been decided yet."><Info aria-hidden className="kpi-info" /></Tip></span>
           <span className="kpi-value">{stats.awaitingDecision}</span>
           <span className="kpi-note">proposals with the brand</span>
         </Link>
         <Link role="listitem" className="kpi" href={`${b}/launches`}>
-          <span className="kpi-label">Results to review</span>
+          <span className="kpi-label">Results to review <Tip text="Launches past their review date whose result isn't recorded or approved yet."><Info aria-hidden className="kpi-info" /></Tip></span>
           <span className="kpi-value">{stats.reviewsDue}</span>
           <span className="kpi-note">launches past their review date</span>
         </Link>
         <Link role="listitem" className="kpi" href={`${b}/tasks?tab=board`}>
-          <span className="kpi-label">This month&apos;s work done</span>
+          <span className="kpi-label">This month&apos;s work done <Tip text="Of the tasks due or finished this month, how many are done. Cancelled tasks are left out."><Info aria-hidden className="kpi-info" /></Tip></span>
           <span className="kpi-value">{deliveryShare === null ? "–" : `${Math.round(deliveryShare * 100)}%`}</span>
           <Progress value={deliveryShare} label="This month's tasks that are done" />
           <span className="kpi-note">{stats.delivery.done} of {stats.delivery.due} tasks due or finished this month</span>
         </Link>
       </div>
 
+      <Briefing data={briefing} canWrite={claudeAvailable()} writeAction={writeBriefingAction.bind(null, v.brandSlug)} href={`${b}/week`} />
+
+      <div className="overview-grid">
+        <div className="overview-col">
+        <section className="card chart-card" aria-labelledby="trend-h">
+          <div className="card-head">
+            <div>
+              <h2 id="trend-h">{trend ? `${trend.metric} against target` : "Business results"}</h2>
+              {trend && latest ? (
+                <p className="card-sub">
+                  {latest.label}{latest.coverage !== "reconciled" ? " so far" : ""}: <strong>{formatValue(latest.observed, trend.unit)}</strong> of {formatValue(latest.target, trend.unit)}
+                  {latest.observed !== null && latest.target ? ` (${Math.round((latest.observed / latest.target) * 100)}%)` : ""}
+                </p>
+              ) : <p className="card-sub">No monthly figures recorded yet.</p>}
+            </div>
+            <Link className="card-link" href={`${b}/review`}>Account review</Link>
+          </div>
+          {trend && trend.points.length > 0 ? (
+            <TargetChart points={trend.points.map((p) => ({ label: p.label, target: p.target, observed: p.observed, partial: p.coverage !== "reconciled" }))} unit={trend.unit} metric={trend.metric} />
+          ) : <p className="muted small">Add the month&apos;s figures on the account review page to see them here.</p>}
+        </section>
+
+        <section className="card chart-card" aria-labelledby="weekly-h">
+          <div className="card-head">
+            <div>
+              <h2 id="weekly-h">Updates shared each week</h2>
+              <p className="card-sub">{plural(weekTotal, "update")} in the last 12 weeks{busiest && busiest.n > 0 ? `, most from ${busiest.name}` : ""}</p>
+            </div>
+            <Link className="card-link" href={`${b}/updates`}>All updates</Link>
+          </div>
+          <WeeklyChart weeks={weekly.weeks} channels={weekly.channels} />
+        </section>
+        </div>
+        <div className="overview-col">
+        <section className="card" aria-labelledby="coming-h">
+          <div className="card-head">
+            <div><h2 id="coming-h">Coming up</h2><p className="card-sub">The next three weeks</p></div>
+            <Link className="card-link" href={`${b}/calendar`}>Calendar</Link>
+          </div>
+          {coming.length === 0 ? <p className="muted small">Nothing dated in the next three weeks.</p> : (
+            <ul className="agenda">
+              {coming.slice(0, 5).map((c, i) => (
+                <li key={i}>
+                  <span className="date-chip" aria-hidden><span>{c.on.toLocaleDateString("en-AU", { timeZone: "UTC", day: "numeric" })}</span><span>{c.on.toLocaleDateString("en-AU", { timeZone: "UTC", month: "short" })}</span></span>
+                  <div>
+                    <Link href={c.href}>{c.title}</Link>
+                    <div className="meta-line"><span className="sr-only"><Day d={c.on} today={today} /> · </span><Pill tone={c.tone}>{c.kind}</Pill></div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card" aria-labelledby="activity-h">
+          <div className="card-head"><div><h2 id="activity-h">Recent activity</h2><p className="card-sub">Across every team</p></div></div>
+          <ActivityFeed items={activity} today={today} />
+        </section>
+        </div>
+      </div>
+
       <div className="cols-2">
-        <section className="section" style={{ marginTop: 0 }}>
+        <section className="section">
           <div className="section-head"><h2>Waiting on you</h2><Link href={`${b}/week`}>This week</Link></div>
           <div className="card">
             {decisions.length === 0 && myTasks.length === 0 ? <p className="muted small">Nothing is waiting on you.</p> : (
@@ -84,7 +179,7 @@ export default async function BrandOverview({ params }: Props) {
           </div>
         </section>
 
-        <section className="section" style={{ marginTop: 0 }}>
+        <section className="section">
           <div className="section-head"><h2>What we&apos;re aiming for</h2><Link href={`${b}/strategy`}>Strategy and memory</Link></div>
           <div className="card">
             {aims.length === 0 ? <p className="muted small">No goals or approved messages recorded yet.</p> : (

@@ -3,11 +3,12 @@ import type { Scope } from "@prisma/client";
 import { ago, formatDay } from "@/lib/dates";
 import { KIND_LABEL, type UpdateView } from "@/lib/data/updates";
 import { Channel } from "./ui";
+import { Tip } from "./Tip";
 
 export function ScopeTag({ scope, agencyName }: { scope: Scope; agencyName: string | null }) {
-  if (scope === "agency_private") return <span className="tag private">Only {agencyName ?? "your agency"}</span>;
-  if (scope === "finance_restricted") return <span className="tag finance">Finance only</span>;
-  return <span className="tag shared">Shared with the brand</span>;
+  if (scope === "agency_private") return <Tip text={`A draft: only ${agencyName ?? "your agency"} can see it until they share it.`}><span className="tag private">Only {agencyName ?? "your agency"}</span></Tip>;
+  if (scope === "finance_restricted") return <Tip text="Only people with finance access can see this."><span className="tag finance">Finance only</span></Tip>;
+  return <Tip text="Everyone working on the brand can see this, agencies included."><span className="tag shared">Shared with the brand</span></Tip>;
 }
 
 export function scopeExplainer(scope: Scope, agencyName: string | null, brandName: string) {

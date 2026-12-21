@@ -10,7 +10,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { chatVisibleWhere, planWhere } from "../access/scope";
 import { isBrandStaff, type Viewer } from "../access/viewer";
-import { askStructured, claudeAvailable, ClaudeDeclined } from "../ai/claude";
+import { askStructured, ClaudeDeclined } from "../ai/claude";
 import { formatDay, toDay } from "../dates";
 import { db } from "../db";
 import { fail, missing, ok, type Result } from "../result";
@@ -19,7 +19,7 @@ import { KIND_LABEL } from "./updates";
 import { RESULT_LABEL, STRENGTH_LABEL } from "./launches";
 import { addDays, createOnce, today, validFormKey } from "./shared";
 import { STRATEGY_KIND_SINGULAR } from "./strategy";
-import { recordUsage } from "./usage";
+import { claudeAllowed, recordUsage } from "./usage";
 
 // ---------------------------------------------------------------------------------------------
 // Records the assistant may use
@@ -217,7 +217,7 @@ export function normaliseQuestion(q: string) {
 
 async function factsFor(v: Viewer, question: string, shared: ChatRecord[], f: ChatFilters): Promise<{ facts: Facts; key: string; provider: "claude" | "builtin" }> {
   const fingerprint = shared.map((r) => `${r.ref}@${r.date ? r.date.getTime() : 0}@${r.text.length}`).sort().join(",");
-  const provider = claudeAvailable() ? "claude" : "builtin";
+  const provider = (await claudeAllowed(v.brandId)) ? "claude" : "builtin";
   const key = createHash("sha256")
     .update([provider, normaliseQuestion(question), f.campaignId ?? "", f.from ? toDay(f.from) : "", f.to ? toDay(f.to) : "", toDay(today(v)), fingerprint].join("|"))
     .digest("hex");
@@ -271,7 +271,7 @@ async function perspectiveFor(
 ): Promise<{ answer: Answer; provider: "claude" | "builtin" }> {
   const own = all.filter((r) => (r.type === "plan" || r.type === "update") && (r.channel === persp.channelName || !r.shared));
   const messages = all.filter((r) => r.type === "strategy" && r.messageLineageId && r.text.includes("in effect now"));
-  if (!claudeAvailable()) return { answer: builtinAnswer(v, question, persp, facts, all), provider: "builtin" };
+  if (!(await claudeAllowed(v.brandId))) return { answer: builtinAnswer(v, question, persp, facts, all), provider: "builtin" };
   const factsText = [
     ...facts.channels.map((c) => `- ${c.channel}: planned or live: ${c.plannedOrLive} Changed: ${c.changed || "nothing recent"} [${c.refs.join(", ")}]`),
     ...facts.memory.map((m) => `- Memory: ${m.statement} [${m.refs.join(", ")}]`),

@@ -5,11 +5,15 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Bell, BookOpenText, Calculator, CalendarCheck, CalendarDays, Compass, Database, Download, FileChartColumn, FileText, Gauge, GitPullRequestArrow,
-  House, KeyRound, Layers, Lightbulb, ListChecks, LogOut, Menu, MessagesSquare, Newspaper, Radar, Receipt, Rocket, Users, Waypoints, X, type LucideIcon,
+  House, KeyRound, Layers, Lightbulb, ListChecks, LogOut, Menu, MessagesSquare, Newspaper, Radar, Receipt, Rocket, Search, Users, Waypoints, X, type LucideIcon,
 } from "lucide-react";
+import * as Tooltip from "@radix-ui/react-tooltip";
 import { signOut } from "@/app/sign-in/actions";
 import type { MyBrand } from "@/lib/data/memberships";
+import type { SearchHit } from "@/lib/data/search";
 import { BrandSwitcher } from "./BrandNav";
+import { CommandPalette, openPalette, type PaletteLink } from "./CommandPalette";
+import { Avatar } from "./ui";
 
 const ICONS = {
   overview: House, week: CalendarCheck, strategy: Compass, campaigns: Layers, calendar: CalendarDays, updates: Newspaper, chat: MessagesSquare,
@@ -29,11 +33,13 @@ type Props = {
   brands: MyBrand[];
   user: { name: string; role: string };
   unread: number;
+  links: PaletteLink[];
+  search: (q: string) => Promise<SearchHit[]>;
   children: React.ReactNode;
 };
 
 /** The frame around every brand page: sidebar on wide screens, a slide-out menu on phones. */
-export function AppShell({ groups, brand, brands, user, unread, children }: Props) {
+export function AppShell({ groups, brand, brands, user, unread, links, search, children }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
@@ -45,11 +51,16 @@ export function AppShell({ groups, brand, brands, user, unread, children }: Prop
   }, [open]);
   const notes = `/b/${brand.slug}/notifications`;
 
+  const [mac, setMac] = useState(true);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)), []);
+
   return (
+    <Tooltip.Provider delayDuration={250}>
     <div className="app" data-open={open}>
       <header className="mobilebar">
         <button type="button" className="menu" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)}><Menu aria-hidden /></button>
         <span className="where">{brand.name}</span>
+        <button type="button" className="bell" aria-label="Search" onClick={openPalette}><Search aria-hidden /></button>
         <Link href={notes} className="bell" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
           <Bell aria-hidden />
           {!!unread && <span className="count">{unread}</span>}
@@ -75,6 +86,11 @@ export function AppShell({ groups, brand, brands, user, unread, children }: Prop
             </div>
           </div>
           {brands.length > 1 && <BrandSwitcher brands={brands} current={brand.slug} />}
+          <button type="button" className="search-trigger" onClick={openPalette}>
+            <Search aria-hidden />
+            <span>Search or jump to…</span>
+            <kbd aria-label={mac ? "Command K" : "Control K"}>{mac ? "⌘" : "Ctrl"} K</kbd>
+          </button>
         </div>
 
         <nav className="side-nav">
@@ -103,7 +119,7 @@ export function AppShell({ groups, brand, brands, user, unread, children }: Prop
             {!!unread && <span className="count">{unread}</span>}
           </Link>
           <div className="user-row">
-            <span className="avatar" aria-hidden>{initials(user.name)}</span>
+            <Avatar name={user.name} size={28} />
             <div style={{ minWidth: 0 }}>
               <div className="name">{user.name}</div>
             </div>
@@ -117,6 +133,8 @@ export function AppShell({ groups, brand, brands, user, unread, children }: Prop
       <div className="main">
         <main className="page">{children}</main>
       </div>
+      <CommandPalette links={links} search={search} />
     </div>
+    </Tooltip.Provider>
   );
 }

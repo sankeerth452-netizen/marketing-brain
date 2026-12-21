@@ -11,9 +11,10 @@ import { appointedAgencies } from "@/lib/data/channels";
 import { brandChannels, today as todayOf } from "@/lib/data/shared";
 import { formatMonth, monthStart, parseMonth, toMonth } from "@/lib/dates";
 import { postableChannels } from "@/lib/data/channels";
-import { listChannelMonths } from "@/lib/data/spend";
+import { costTrend, listChannelMonths } from "@/lib/data/spend";
 import { addChannelMonthAction, addSchedule, draftInvoices, moveInvoice, updateChannelMonthAction } from "./actions";
 import { ScheduleFields } from "./ScheduleFields";
+import { CostChart } from "@/components/charts";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -29,6 +30,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const month = parseMonth(sp.month) ?? monthStart(t);
   const costs = (await listChannelMonths(v, month))!;
+  const trend = (await costTrend(v, 7, monthStart(t))) ?? [];
   const editing = editor ? costs.rows.find((c) => c.id === sp.edit) : undefined;
   const costChannels = can(v, "edit_finance") ? (isBrandStaff(v) ? await brandChannels(v) : await postableChannels(v)) : [];
   const [agencies, channels] = editor ? await Promise.all([appointedAgencies(v), brandChannels(v)]) : [[], []];
@@ -44,6 +46,14 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
         <div><div className="stat-label">Total a month</div><div className="stat">{money(l.totals.investmentMonthly, cur)}</div><div className="small muted">fees plus media, whoever pays it</div></div>
         <div><div className="stat-label">One-off fees</div><div className="stat">{money(l.totals.oneOff, cur)}</div></div>
       </div>
+
+      {trend.length > 1 && (
+        <Section title="Costs, month by month">
+          <div className="card">
+            <CostChart points={trend.map((x) => ({ label: x.month.toLocaleDateString("en-AU", { timeZone: "UTC", month: "short" }), planned: x.plannedCents / 100, actual: x.actualCents / 100, fee: x.feeCents / 100 }))} />
+          </div>
+        </Section>
+      )}
 
       <Section title={`Monthly channel costs, ${formatMonth(month)}`}>
         <div id="costs" />

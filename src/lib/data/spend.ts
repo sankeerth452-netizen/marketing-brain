@@ -41,6 +41,19 @@ export async function channelMonthsBetween(v: Viewer, from: Date, to: Date) {
   return db.channelMonth.findMany({ where: { AND: [where, { month: { gte: monthStart(from), lte: monthEnd(to) } }] }, include: { channel: { select: { name: true } } } });
 }
 
+/** Monthly totals across the channels this viewer may see, oldest first, or null without billing access. */
+export async function costTrend(v: Viewer, months = 7, end = monthStart(new Date())) {
+  const where = channelMonthWhere(v);
+  if (!where) return null;
+  const from = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - (months - 1), 1));
+  const rows = await db.channelMonth.findMany({ where: { AND: [where, { month: { gte: from, lte: end } }] }, select: { month: true, feeCents: true, plannedCents: true, actualCents: true } });
+  return Array.from({ length: months }, (_, i) => {
+    const m = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i, 1));
+    const mine = rows.filter((r) => r.month.getTime() === m.getTime());
+    return { month: m, rows: mine.length, ...spendTotals(mine) };
+  }).filter((x) => x.rows > 0);
+}
+
 const amount = (what: string) => z.coerce.number({ error: `Enter the ${what}.` }).min(0, `The ${what} can't be negative.`).max(100_000_000);
 const spendInput = z.object({
   channelId: z.string().min(1, "Choose a channel."),

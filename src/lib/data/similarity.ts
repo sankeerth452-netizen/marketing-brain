@@ -5,14 +5,14 @@
 // also checks borderline matches for similar meaning. Only the viewer's brand is ever searched.
 import { z } from "zod";
 import type { Viewer } from "../access/viewer";
-import { askStructured, claudeAvailable } from "../ai/claude";
+import { askStructured } from "../ai/claude";
 import { daysBetween } from "../dates";
 import { db } from "../db";
 import { RESULT_LABEL } from "./launches";
 import { PROPOSAL_STATUS_LABEL } from "./proposals";
 import { today } from "./shared";
 import { TASK_STATUS_LABEL } from "./tasks";
-import { recordUsage } from "./usage";
+import { claudeAllowed, recordUsage } from "./usage";
 
 const STOP = new Set(
   "a an and are as at be by for from has have in into is it its of on or our that the their this to was we were will with up out new add make do get set write create update review run check test our your about after before more".split(" "),
@@ -178,7 +178,7 @@ export async function findSimilar(v: Viewer, draft: { title: string; detail?: st
 
   let keep = scored.filter((m) => !m.borderline);
   const borderline = scored.filter((m) => m.borderline).sort((a, b) => b.score - a.score).slice(0, 8);
-  if (borderline.length && (opts.useClaude ?? true) && claudeAvailable()) {
+  if (borderline.length && (opts.useClaude ?? true) && (await claudeAllowed(v.brandId))) {
     try {
       const { value, usage } = await askStructured({
         system:

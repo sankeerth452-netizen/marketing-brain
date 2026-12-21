@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
+import { DraftButton } from "@/components/DraftButton";
 import { Day, Field, PageHead, Pill, Section } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
 import { can } from "@/lib/access/viewer";
@@ -10,6 +11,7 @@ import { launchReport, launchSeries } from "@/lib/data/analytics";
 import { getLaunch, RESULT_LABEL, STRENGTH_LABEL } from "@/lib/data/launches";
 import { namesFor, today as todayOf } from "@/lib/data/shared";
 import { TASK_STATUS_LABEL } from "@/lib/data/tasks";
+import { draftOutcomeAction } from "../../assist-actions";
 import { addOutcome, approve, release } from "../actions";
 import { LaunchChart } from "./Chart";
 
@@ -54,7 +56,7 @@ export default async function LaunchPage({ params }: { params: Promise<{ brand: 
                   <div className="small muted">{report.change.percent === null ? "No percentage (no before figure)" : `${report.change.percent >= 0 ? "+" : ""}${report.change.percent.toFixed(1)}%`}{report.change.intended !== null && <> · {report.change.intended ? "the way you wanted" : "the opposite way"}</>}</div>
                 </div>
               </div>
-              {l.releasedOn && <div style={{ marginTop: 16 }}><LaunchChart series={series} releasedOn={toDay(l.releasedOn)} label={report.metric} first={fd(series[0]?.day ?? toDay(t))} last={fd(series[series.length - 1]?.day ?? toDay(t))} /></div>}
+              {l.releasedOn && <div style={{ marginTop: 16 }}><LaunchChart series={series} releasedOn={toDay(l.releasedOn)} label={report.metric} /></div>}
             </>
           ) : null}
           {report.flags.length > 0 && (
@@ -111,6 +113,7 @@ export default async function LaunchPage({ params }: { params: Promise<{ brand: 
         ) : l.releasedOn ? (
           <div className="card" style={{ maxWidth: 720 }}>
             <ActionForm action={addOutcome.bind(null, v.brandSlug, l.id)} submit="Record result">
+              <DraftButton action={draftOutcomeAction.bind(null, v.brandSlug, l.id)} label="Draft the result" hint="Fills the form from the figures above and their warnings." />
               <div className="row">
                 <Field label="Result" name="result">
                   <select id="result" name="result" defaultValue="" required>

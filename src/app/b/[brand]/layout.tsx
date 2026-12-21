@@ -1,9 +1,11 @@
+import type { PaletteLink } from "@/components/CommandPalette";
 import { AppShell, type NavGroup } from "@/components/Sidebar";
 import { viewerFor } from "@/lib/access/page";
 import { can, isBrandStaff, ROLE_LABEL } from "@/lib/access/viewer";
 import { listMyBrands } from "@/lib/data/memberships";
 import { unreadCount } from "@/lib/data/notifications";
 import { myOpenDecisions } from "@/lib/data/proposals";
+import { searchBrand } from "./search-actions";
 
 type Props = { children: React.ReactNode; params: Promise<{ brand: string }> };
 
@@ -11,7 +13,7 @@ export default async function BrandLayout({ children, params }: Props) {
   const v = await viewerFor((await params).brand);
   const [brands, unread, decisions] = await Promise.all([listMyBrands(v.userId), unreadCount(v), myOpenDecisions(v)]);
   const b = `/b/${v.brandSlug}`;
-  const mine = decisions.length;
+  const mine = decisions.filter((d) => d.status === "pending").length;
   const groups: NavGroup[] = [
     { title: "Home", items: [{ href: b, label: "Overview", icon: "overview", exact: true }, { href: `${b}/week`, label: "This week", icon: "week" }] },
     {
@@ -61,8 +63,19 @@ export default async function BrandLayout({ children, params }: Props) {
       ],
     },
   ];
+  const links: PaletteLink[] = [
+    { group: "Start something", label: "Post an update", href: `${b}/updates/new`, hint: "Share a finding, test or result" },
+    { group: "Start something", label: "Ask the brand", href: `${b}/chat`, hint: "Brand chat" },
+    { group: "Start something", label: "New task", href: `${b}/tasks/new` },
+    { group: "Start something", label: "Propose a change", href: `${b}/proposals/new` },
+    { group: "Start something", label: "Record a launch", href: `${b}/launches/new` },
+    ...groups.flatMap((g) => g.items.map((i) => ({ group: "Go to", label: i.label, href: i.href, hint: g.title }))),
+    { group: "Go to", label: "Notifications", href: `${b}/notifications` },
+  ];
   return (
     <AppShell
+      links={links}
+      search={searchBrand.bind(null, v.brandSlug)}
       groups={groups}
       brand={{ slug: v.brandSlug, name: v.brandName }}
       brands={brands}

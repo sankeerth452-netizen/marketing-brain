@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
+import { DraftButton } from "@/components/DraftButton";
 import { PrintButton } from "@/components/PrintButton";
 import { Channel, Day, Field, Money, MonthBar, PageHead, Pill } from "@/components/ui";
 import { viewerFor } from "@/lib/access/page";
@@ -9,6 +10,7 @@ import { formatMonth, monthEnd, monthStart, parseMonth, toMonth } from "@/lib/da
 import { RESULT_LABEL, STRENGTH_LABEL } from "@/lib/data/launches";
 import { COVERAGE_LABEL, formatOutcome, monthlyReport } from "@/lib/data/review";
 import { today as todayOf } from "@/lib/data/shared";
+import { draftReportAction } from "../assist-actions";
 import { saveNoteAction } from "../review/actions";
 
 export const metadata: Metadata = { title: "Monthly report" };
@@ -58,6 +60,7 @@ export default async function ReportPage({ params, searchParams }: Props) {
             <details className="more no-print">
               <summary>{r.note ? "Edit the summary" : "Write the summary"}</summary>
               <ActionForm action={saveNoteAction.bind(null, v.brandSlug, ym)} submit="Save summary">
+                <DraftButton action={draftReportAction.bind(null, v.brandSlug, ym)} label="Draft the summary" hint="Fills in a first draft from this month's figures, results and follow-ups." />
                 <Field label="Results, what they mean, and the next decisions" name="body"><textarea id="body" name="body" defaultValue={r.note?.body ?? ""} maxLength={6000} style={{ minHeight: 160 }} /></Field>
               </ActionForm>
             </details>

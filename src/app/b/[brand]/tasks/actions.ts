@@ -24,3 +24,9 @@ export async function newTask(brand: string, _p: FormState, fd: FormData): Promi
 export async function changeTask(brand: string, id: string, _p: FormState, fd: FormData): Promise<FormState> {
   return act(brand, (v) => updateTask(v, id, fields(fd)), () => ({ done: "Saved." }));
 }
+
+/** Drag-and-drop on the board: change a task's status. */
+export async function moveTask(brand: string, id: string, status: string): Promise<{ error?: string }> {
+  const r = await act(brand, (v) => updateTask(v, id, { status }), () => ({ done: "Moved." }));
+  return r?.error ? { error: r.error } : {};
+}

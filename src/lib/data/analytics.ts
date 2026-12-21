@@ -61,7 +61,9 @@ export async function addTrackingNote(v: Viewer, sourceId: string, raw: { day?: 
 
 /** Sample pages, built from the brand's launches so the demo shows real-looking comparisons. */
 async function sampleFor(brandId: string, from: string, to: string): Promise<MetricRow[]> {
-  const launches = await db.launch.findMany({ where: { brandId }, select: { targets: true, releasedOn: true, comparison: true } });
+  const launches = await db.launch.findMany({ where: { brandId }, select: { targets: true, releasedOn: true, comparison: true, outcome: { select: { result: true } } } });
+  // Each page moves the way its recorded result says, so the demo's charts and write-ups agree.
+  const LIFT = { gain: 0.14, flat: 0, decline: -0.09, inconclusive: 0.03 } as const;
   const pages = new Map<string, { page: string; base: number; startsOn?: string; liftFrom?: string; lift?: number }>([
     ["/", { page: "/", base: 900 }],
     ["/collections/linen", { page: "/collections/linen", base: 240 }],
@@ -69,7 +71,7 @@ async function sampleFor(brandId: string, from: string, to: string): Promise<Met
   for (const l of launches) {
     for (const t of l.targets.filter((x) => x.startsWith("/"))) {
       if (l.comparison === "new_page" && l.releasedOn) pages.set(t, { page: t, base: t.includes("care") ? 5 : 70, startsOn: toDay(l.releasedOn) });
-      else pages.set(t, { page: t, base: 180, ...(l.releasedOn ? { liftFrom: toDay(l.releasedOn), lift: 0.14 } : {}) });
+      else pages.set(t, { page: t, base: 180, ...(l.releasedOn ? { liftFrom: toDay(l.releasedOn), lift: LIFT[l.outcome?.result ?? "gain"] } : {}) });
     }
   }
   return sampleRows([...pages.values()], from, to);
