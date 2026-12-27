@@ -24,9 +24,10 @@ npm run db:seed        # two fictional brands, three agencies, ten people
 npm run dev            # http://localhost:3100
 ```
 
-Everything works without any outside accounts. Brand chat, brief reading and the similar-work check
-use plain rules until `ANTHROPIC_API_KEY` is set; launch results use sample figures until Google is
-connected. The settings are listed in `.env.example`.
+Everything works without any outside accounts. Brand chat, search, suggestions and the similar-work check
+use a small AI model that runs inside the app (`models/meaning`), and Claude adds to them when
+`ANTHROPIC_API_KEY` is set. Launch results use sample figures until Google is connected or a file is
+uploaded. The Connections page shows what is on; the settings are listed in `.env.example`.
 
 Sign in with any demo address, for example `maya@wrenfield.test` (brand lead) or
 `priya@signalsearch.test` (agency lead on both brands). Locally no email is sent: open
@@ -50,11 +51,12 @@ http://localhost:3100/dev/mail and click the link.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Run the app at http://localhost:3100 |
-| `npm test` | All tests, against the `mb_test` database (wiped on every run) |
+| `npm test` | All tests, against the `mb_test` databases (wiped on every run) |
+| `npm run eval` | Score the AI on the demo questions in `evals/` and print the report |
 | `npm run check` | Type check, lint and tests: run before every commit |
 | `npm run build` | Production build: run before every push (it also lints) |
 | `npm run db:migrate:dev -- --name what_changed` | After editing `prisma/schema.prisma`: makes and applies a migration |
-| `npm run db:test:prepare` | Bring the test database up to the latest migration |
+| `npm run db:test:prepare` | Create the test databases (one per worker) and bring them up to the latest migration |
 | `npm run db:reset` | Wipe the local database and reload the demo data |
 | `npm run db:up` / `npm run db:down` | Start or stop the local Postgres |
 | `npm run brand:create -- --name "Brand" --slug brand --lead "Name <email>"` | Set up a real brand and email its brand lead |
@@ -81,10 +83,10 @@ src/
   lib/data/            THE ONLY code that queries brand tables; every function takes a Viewer
   lib/auth/            sessions and sign-in links (people and tokens only)
   lib/email.ts         Resend in production; .dev-mail/ locally
-  lib/ai/claude.ts     the one place that calls Claude (structured output, refusal fallback, cost)
+  lib/ai/              matching by meaning, question reading and ranking; claude.ts is the one place that calls Claude
   lib/analytics/       Google Analytics 4 and Search Console fetchers, and the sample figures
   app/api/v1/          the partner API (key in the Authorization header)
-scripts/jobs.ts        the nightly and weekly jobs, run by Render cron
+scripts/jobs.ts        the nightly and weekly jobs, for a scheduler (without one, the first visit each day runs them)
 tests/                 isolation matrix, permissions, sign-in, retries, data-layer guard, the demo
                        workflow, learning trail, billing, integrations, opportunities
 ```

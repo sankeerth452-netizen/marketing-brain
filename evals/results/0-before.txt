@@ -1,0 +1,115 @@
+Practice questions
+  6 of 32    19%  Brand chat: right record in the first two points
+  3 of 24    13%  Brand chat: the answer states the fact
+  0 of 4      0%  Brand chat: says so when there's nothing, or it's about fees
+  5 of 14    36%  Done before: right earlier work in the top three
+  8 of 8    100%  Done before: no false alert on new work
+  2 of 12    17%  Search: right record in the first five
+  6 of 18    33%  Suggestions: findings worth acting on
+  5 of 10    50%  Suggestions: plans that got a good one
+    points per answer: 5.9
+
+Held-out questions (totals only)
+  1 of 25     4%  Brand chat: right record in the first two points
+  2 of 23     9%  Brand chat: the answer states the fact
+  0 of 5      0%  Brand chat: says so when there's nothing, or it's about fees
+  3 of 12    25%  Done before: right earlier work in the top three
+  6 of 6    100%  Done before: no false alert on new work
+  1 of 10    10%  Search: right record in the first five
+    points per answer: 6.6
+
+What went wrong (practice only)
+- Brand chat: right record in the first two points
+    maya: "Have we ever tested free returns messaging in our ads?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "What happened when we made the knitwear titles shorter?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    tom: "Which subject lines work best?" -> 3 recent findings from other teams may matter to CRM. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    ben: "What do we know about breathability in ad headlines?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "Why is the linen sales target higher than before?" -> Here is what the brand's records say, with the date of each. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "When is the linen shoot?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "What are we aiming for now?" -> Here is what the brand's records say, with the date of each. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    leah: "What did video of real customers do for us?" -> 3 recent findings from other teams may matter to Social. Each is cited below; ideas to try are marked as hypotheses. | Searches about how the linen dress fits are climbing ; Weekend search costs are rising for linen
+    tom: "How did the SMS basket reminders go?" -> 3 recent findings from other teams may matter to CRM. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    ben: "Did the press coverage affect our Black Friday numbers?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "What did Black Friday teach us?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    jon: "When do people buy kids' bikes online?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | E-bike searches picked up after the price change ; Customers asking whether bikes arrive assembled
+    ben: "Is anyone already making video I could use?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    tom: "Who still needs something from the shoot?" -> 3 recent findings from other teams may matter to CRM. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "What still has no owner?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "Which ideas did we say no to, and why?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    priya: "Did making the site faster work?" -> 3 recent findings from other teams may matter to SEO. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Weekend search costs are rising for linen
+    ben: "Can I trust the shopping numbers?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    leah: "Do influencers give us better value than our own posts?" -> 3 recent findings from other teams may matter to Social. Each is cited below; ideas to try are marked as hypotheses. | Searches about how the linen dress fits are climbing ; Weekend search costs are rising for linen
+    maya: "What's launching soon?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "What went wrong this year?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "And the landing page?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    leah: "Can I say 20% off linen in my post?" -> 3 recent findings from other teams may matter to Social. Each is cited below; ideas to try are marked as hypotheses. | Searches about how the linen dress fits are climbing ; Weekend search costs are rising for linen
+    ben: "Which message should I use for the linen ads?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    priya: "Is anyone undercutting us on price?" -> 3 recent findings from other teams may matter to SEO. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Weekend search costs are rising for linen
+    jon: "Was service week worth it?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | E-bike searches picked up after the price change ; Customers asking whether bikes arrive assembled
+- Brand chat: the answer states the fact
+    maya: "Have we ever tested free returns messaging in our ads?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "What happened when we made the knitwear titles shorter?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    tom: "Which subject lines work best?" -> 3 recent findings from other teams may matter to CRM. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    ben: "What do we know about breathability in ad headlines?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "Why is the linen sales target higher than before?" -> Here is what the brand's records say, with the date of each. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "When is the linen shoot?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "What are we aiming for now?" -> Here is what the brand's records say, with the date of each. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    leah: "What did video of real customers do for us?" -> 3 recent findings from other teams may matter to Social. Each is cited below; ideas to try are marked as hypotheses. | Searches about how the linen dress fits are climbing ; Weekend search costs are rising for linen
+    tom: "How did the SMS basket reminders go?" -> 3 recent findings from other teams may matter to CRM. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    ben: "Did the press coverage affect our Black Friday numbers?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "What still has no owner?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "Which ideas did we say no to, and why?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    priya: "Did making the site faster work?" -> 3 recent findings from other teams may matter to SEO. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Weekend search costs are rising for linen
+    ben: "Can I trust the shopping numbers?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    leah: "Do influencers give us better value than our own posts?" -> 3 recent findings from other teams may matter to Social. Each is cited below; ideas to try are marked as hypotheses. | Searches about how the linen dress fits are climbing ; Weekend search costs are rising for linen
+    maya: "What went wrong this year?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "And the landing page?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    leah: "Can I say 20% off linen in my post?" -> 3 recent findings from other teams may matter to Social. Each is cited below; ideas to try are marked as hypotheses. | Searches about how the linen dress fits are climbing ; Weekend search costs are rising for linen
+    ben: "Which message should I use for the linen ads?" -> 3 recent findings from other teams may matter to Paid search. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    priya: "Is anyone undercutting us on price?" -> 3 recent findings from other teams may matter to SEO. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Weekend search costs are rising for linen
+    jon: "Was service week worth it?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | E-bike searches picked up after the price change ; Customers asking whether bikes arrive assembled
+- Brand chat: says so when there's nothing, or it's about fees
+    maya: "What do we know about podcast sponsorships?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    maya: "How is our TikTok Shop performing in Japan?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Searches about how the linen dress fits are climbing
+    jon: "What did the Black Friday knitwear ads return?" -> 3 recent findings from other teams may matter to the brand. Each is cited below; ideas to try are marked as hypotheses. | E-bike searches picked up after the price change ; Customers asking whether bikes arrive assembled
+    priya: "How much does Brightline charge us each month?" -> 3 recent findings from other teams may matter to SEO. Each is cited below; ideas to try are marked as hypotheses. | Shoppers keep asking whether the white linen is see-through ; Weekend search costs are rising for linen
+- Done before: right earlier work in the top three
+    leah: "Film someone wearing the dress so people see how it fits" -> nothing
+    tom: "Text people who left items in their basket" -> nothing
+    priya: "Make product names for jumpers more concise" -> nothing
+    ben: "Tell shoppers they can send items back for free in the ads" -> nothing
+    tom: "Put a timer in the final reminder email" -> nothing
+    maya: "Give away a present with every order" -> nothing
+    jon: "Explain whether bikes come ready to ride" -> nothing
+    jon: "Shipping deadline notice for children's bikes" -> nothing
+    maya: "Prepare a presents page for Christmas" -> nothing
+- Search: right record in the first five
+    maya: "transparent fabric" -> nothing
+    maya: "influencers" -> nothing
+    tom: "text messages" -> nothing
+    priya: "slow website" -> nothing
+    tom: "basket abandonment" -> nothing
+    maya: "presents" -> nothing
+    ben: "returns policy" -> nothing
+    ben: "rival pricing" -> nothing
+    jon: "child bike sizes" -> nothing
+    jon: "repairs" -> nothing
+- Suggestions: findings worth acting on
+    Launch-week search ads <- Part of the Black Friday lift came from a press mention
+    Shoot brief: summer linen <- The size guide is now linked from every dress page
+    Launch email to loyalty members <- Searches for "knitwear sale" start climbing three weeks before Black Friday
+    Gift guide collection page <- Early access email drove the biggest sales day of the year
+    Gift guide shopping ads <- Early access email drove the biggest sales day of the year
+    Gift ideas reels <- Early access email drove the biggest sales day of the year
+    Gift ideas reels <- Subject lines naming the fabric beat subject lines naming the discount
+    Last order date email series <- "Breathable linen" ad copy beat "20% off linen" during the promotion
+    Loyalty preview email <- Searches for "knitwear sale" start climbing three weeks before Black Friday
+    Loyalty preview email <- "Breathable linen" ad copy beat "20% off linen" during the promotion
+    Wool preview teaser <- Search interest in linen is rising earlier than last year
+    Wool preview teaser <- Searches for "knitwear sale" start climbing three weeks before Black Friday
+- Suggestions: plans that got a good one
+    Gift guide collection page: The gift guide is the top landing page from email ; Early access email drove the biggest sales day of the year
+    Gift guide shopping ads: Early access email drove the biggest sales day of the year ; The gift guide is the top landing page from email
+    Gift ideas reels: Early access email drove the biggest sales day of the year ; Subject lines naming the fabric beat subject lines naming the discount
+    Kids' bike search ads: nothing
+    Kids' bike size guide: nothing

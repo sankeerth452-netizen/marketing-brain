@@ -28,7 +28,7 @@ export function AskFields({ perspectives, defaultPerspective, campaigns, questio
         </Field>
       </div>
       <div className="row">
-        <Field label="Updates from" name="from" optional hint="The last 60 days if empty."><input id="from" name="from" type="date" /></Field>
+        <Field label="Updates from" name="from" optional hint="All dates if empty."><input id="from" name="from" type="date" /></Field>
         <Field label="Updates to" name="to" optional><input id="to" name="to" type="date" /></Field>
       </div>
     </>

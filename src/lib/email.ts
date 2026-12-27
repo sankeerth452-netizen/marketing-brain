@@ -1,11 +1,12 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { demoMode, env, isDemoAddress, usesDevMail } from "./env";
+import { appRoot } from "./root";
 
 export type Email = { to: string; subject: string; text: string; html: string };
 export type SavedEmail = Email & { sentAt: string };
 
-const devMailDir = () => env().DEV_MAIL_DIR ?? path.join(process.cwd(), ".dev-mail");
+const devMailDir = () => env().DEV_MAIL_DIR ?? path.join(appRoot(), ".dev-mail");
 
 /**
  * Send an email. With no email service set up (local work, tests) it is saved to .dev-mail/

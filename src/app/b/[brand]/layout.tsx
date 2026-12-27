@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import type { PaletteLink } from "@/components/CommandPalette";
 import { AppShell, type NavGroup } from "@/components/Sidebar";
 import { viewerFor } from "@/lib/access/page";
 import { can, isBrandStaff, ROLE_LABEL } from "@/lib/access/viewer";
+import { runDueWork } from "@/lib/data/jobs";
 import { listMyBrands } from "@/lib/data/memberships";
 import { unreadCount } from "@/lib/data/notifications";
 import { myOpenDecisions } from "@/lib/data/proposals";
@@ -13,6 +15,8 @@ export default async function BrandLayout({ children, params }: Props) {
   const v = await viewerFor((await params).brand);
   const [brands, unread, decisions] = await Promise.all([listMyBrands(v.userId), unreadCount(v), myOpenDecisions(v)]);
   const b = `/b/${v.brandSlug}`;
+  // Free hosting has no scheduler, so the first visit each day starts the day's work, after the page is sent.
+  after(() => runDueWork(v.brandId).catch((e) => console.error("Daily work failed", e)));
   const mine = decisions.filter((d) => d.status === "pending").length;
   const groups: NavGroup[] = [
     { title: "Home", items: [{ href: b, label: "Overview", icon: "overview", exact: true }, { href: `${b}/week`, label: "This week", icon: "week" }] },
@@ -56,6 +60,7 @@ export default async function BrandLayout({ children, params }: Props) {
       items: [
         ...(isBrandStaff(v) ? [{ href: `${b}/briefs`, label: "Briefs", icon: "briefs" as const }] : []),
         ...(v.finance !== "none" ? [{ href: `${b}/billing`, label: "Billing", icon: "billing" as const }] : []),
+        ...(can(v, "manage_data") ? [{ href: `${b}/connections`, label: "Connections", icon: "connections" as const }] : []),
         ...(isBrandStaff(v) ? [{ href: `${b}/data`, label: "Data sources", icon: "data" as const }] : []),
         { href: `${b}/exports`, label: "Exports", icon: "exports" },
         ...(can(v, "manage_keys") ? [{ href: `${b}/access`, label: "Partner access", icon: "access" as const }] : []),

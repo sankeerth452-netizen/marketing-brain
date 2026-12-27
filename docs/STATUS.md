@@ -54,15 +54,26 @@ The engineering brief asks to reuse the prototype's concepts. Each one below is 
 
 ## Integrations
 - [x] Brand Assistant read-only adapter (brand ID, source record ID, observation date, evidence URL, dataset version, summary); imports never duplicate; freshness shown. *integrations "Brand Assistant import"*
-- [x] Background jobs (figures sync, Brand Assistant pull, quiet-channel checks, review reminders, invoice drafts, weekly digest), run with `npm run jobs`. The free Render setup can't schedule them; the paid setup at the bottom of `render.yaml` adds them as cron jobs. *integrations "background jobs"*
+- [x] Background jobs (figures sync, Brand Assistant pull, quiet-channel checks, review reminders, invoice drafts, weekly digest), started by the first visit each day, or on a schedule with `npm run jobs` (the paid setup at the bottom of `render.yaml`). *integrations "background jobs", connections*
+
+## Phase 2: the AI and the connections
+- [x] Built-in AI that matches by meaning ("too sheer" finds "see-through"), runs inside the app, costs nothing and sends nothing out. Used by Brand chat, search, suggestions, the similar-work check and the weekly reminders. *quality; `evals/README.md` has the scores and how they are worked out*
+- [x] Brand chat reads what kind of question it is (goals, what changed, what has no owner, what worked, and so on), follows up on the last answer, and says so when nothing on record covers it. *quality, workflow*
+- [x] "Did this help?" on each answer; the Connections page shows how often answers, similar-work matches and suggestions proved useful, as counts only. *connections "answers and updates"*
+- [x] "Who this matters to" on an update: the other teams' current plans it touches, and which part. *connections; browser*
+- [x] Connections page for the brand team: what each connection adds, what it costs, how to turn it on, and a button that really tries it. *connections; browser*
+- [x] Real figures without a Google setup: upload the file Search Console or Google Analytics exports. The same dates replace what was there. *connections "figures from a file"; browser*
+- [x] Daily and weekly work without paid scheduling: the first visit to a brand each day starts it, once, however many people arrive. *connections "daily work without a scheduler"*
 
 ## Not yet tried against the real services
 Built and tested against stand-ins; each needs a real account to try end to end:
-- Claude answers (tests and the demo use the built-in rules; set `ANTHROPIC_API_KEY`)
+- Claude answers (tests and the demo use the built-in AI; set `ANTHROPIC_API_KEY`)
 - Google Analytics 4 and Search Console (sample figures until `GOOGLE_SERVICE_ACCOUNT_JSON` is set)
-- Email through Resend, a live Brand Assistant feed, and the scheduled jobs (they need the paid Render setup)
+- A real export from Search Console or Google Analytics (the upload is tested with files made in their usual shape)
+- Email through Resend, and a live Brand Assistant feed
 
 ## Questions for Nitin
 - Agency staff with finance access see only their own agency's fees (tighter than the first plan's wording). Is that right?
 - Hosting region (the config says Singapore).
-- Opportunities use plain word matching so they cost nothing to run. Should Claude also rank and word them when it's connected?
+- Opportunities are matched by meaning inside the app, so they cost nothing to run. Should Claude also rank and word them when it's connected?
+- Ten real questions from each team would make the AI's score mean more than questions we wrote ourselves. Can the agencies send some?

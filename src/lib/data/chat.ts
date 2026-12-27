@@ -5,6 +5,9 @@
 // Every claim must cite records by reference; the server drops any citation the asker may not see,
 // and drops observations left with no citation. Finance records never enter chat. When a saved
 // conversation is opened, every cited record is checked again against the reader's current access.
+//
+// Which records answer a question is always worked out here (answers.ts), by meaning and by words.
+// With Claude connected those records are what it reads; without it, answers.ts writes the answer.
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -14,6 +17,7 @@ import { askStructured, ClaudeDeclined } from "../ai/claude";
 import { formatDay, toDay } from "../dates";
 import { db } from "../db";
 import { fail, missing, ok, type Result } from "../result";
+import { choose, followUpsFor, recordsToRead, withOwnDrafts, writeAnswer, type Choice, type Previous } from "./answers";
 import { postableChannels } from "./channels";
 import { KIND_LABEL } from "./updates";
 import { RESULT_LABEL, STRENGTH_LABEL } from "./launches";
@@ -41,6 +45,37 @@ export type ChatRecord = {
   /** For plans: the plan ID, so a proposal can target it. */
   planId?: string;
   messageLineageId?: string | null;
+  /** The record's own fields, for choosing and quoting records without a model. */
+  info?: RecordInfo;
+};
+
+export type RecordInfo = {
+  /** The title as written, without the "Task:" or "Goal:" in front. */
+  name: string;
+  /** What it says: an update's text, a result's summary, a plan's objective. */
+  body?: string;
+  /** For updates and strategy: which kind. */
+  kind?: string;
+  campaign?: string | null;
+  status?: string;
+  /** For results: gain, decline…; for decisions: approved, rejected… */
+  result?: string;
+  strength?: string;
+  caveat?: string;
+  reason?: string;
+  metric?: string | null;
+  baseline?: string | null;
+  target?: string | null;
+  /** For strategy: in effect today, and the item all its versions belong to. */
+  current?: boolean;
+  lineage?: string;
+  until?: Date | null;
+  happens?: Date | null;
+  launch?: Date | null;
+  message?: string;
+  brief?: string;
+  assets?: string;
+  owner?: string | null;
 };
 
 export type ChatFilters = { campaignId?: string | null; from?: Date | null; to?: Date | null };
@@ -50,7 +85,8 @@ const refOf = (type: RefType, id: string) => `${type}:${id}`;
 /** Everything Brand chat may draw on for this viewer, never including finance records. */
 export async function gatherRecords(v: Viewer, f: ChatFilters): Promise<ChatRecord[]> {
   const t = today(v);
-  const from = f.from ?? addDays(t, -60);
+  // Without dates, older updates can still answer a question; what counts as recent is decided later.
+  const from = f.from ?? addDays(t, -730);
   const to = f.to ?? t;
   const base = `/b/${v.brandSlug}`;
   const campaignFilter = f.campaignId ? { campaignId: f.campaignId } : {};
@@ -60,7 +96,7 @@ export async function gatherRecords(v: Viewer, f: ChatFilters): Promise<ChatReco
       where: { AND: [chatVisibleWhere(v), { observedOn: { gte: from, lte: to } }, campaignFilter] },
       include: { channel: { select: { name: true } }, agency: { select: { name: true } }, campaign: { select: { name: true } } },
       orderBy: { observedOn: "desc" },
-      take: 80,
+      take: 400,
     }),
     db.channelPlan.findMany({
       where: { AND: [planWhere(v), { campaign: { status: { not: "reviewed" } } }, f.campaignId ? { campaignId: f.campaignId } : {}] },
@@ -68,10 +104,10 @@ export async function gatherRecords(v: Viewer, f: ChatFilters): Promise<ChatReco
     }),
     db.campaign.findMany({ where: { brandId: v.brandId, ...(f.campaignId ? { id: f.campaignId } : { endsOn: { gte: addDays(t, -30) } }) } }),
     db.strategyItem.findMany({ where: { brandId: v.brandId }, orderBy: [{ lineageId: "asc" }, { version: "asc" }] }),
-    db.decision.findMany({ where: { brandId: v.brandId, decidedOn: { gte: addDays(t, -400) } }, orderBy: { decidedOn: "desc" }, take: 30 }),
-    db.outcome.findMany({ where: { brandId: v.brandId }, include: { launch: { select: { kpi: true, releasedOn: true } } }, orderBy: { reviewedOn: "desc" }, take: 30 }),
-    db.dependency.findMany({ where: { brandId: v.brandId, status: "open", ...campaignFilter }, include: { ownerChannel: { select: { name: true } }, neededByPlan: { select: { channel: { select: { name: true } } } } } }),
-    db.task.findMany({ where: { brandId: v.brandId, status: { in: ["todo", "doing"] }, ...campaignFilter }, include: { ownerChannel: { select: { name: true } } }, orderBy: { dueOn: "asc" }, take: 30 }),
+    db.decision.findMany({ where: { brandId: v.brandId, decidedOn: { gte: addDays(t, -400) } }, orderBy: { decidedOn: "desc" }, take: 60 }),
+    db.outcome.findMany({ where: { brandId: v.brandId }, include: { launch: { select: { kpi: true, releasedOn: true, campaign: { select: { name: true } } } } }, orderBy: { reviewedOn: "desc" }, take: 60 }),
+    db.dependency.findMany({ where: { brandId: v.brandId, status: "open", ...campaignFilter }, include: { ownerChannel: { select: { name: true } }, campaign: { select: { name: true } }, neededByPlan: { select: { channel: { select: { name: true } } } } } }),
+    db.task.findMany({ where: { brandId: v.brandId, status: { in: ["todo", "doing"] }, ...campaignFilter }, include: { ownerChannel: { select: { name: true } }, campaign: { select: { name: true } } }, orderBy: { dueOn: "asc" }, take: 60 }),
   ]);
 
   const out: ChatRecord[] = [];
@@ -80,6 +116,7 @@ export async function gatherRecords(v: Viewer, f: ChatFilters): Promise<ChatReco
       ref: refOf("update", u.id), type: "update", id: u.id, date: u.observedOn, channel: u.channel.name, shared: u.scope === "brand_shared", link: `${base}/updates/${u.id}`,
       title: u.title,
       text: `${KIND_LABEL[u.kind]} from ${u.channel.name}${u.agency ? ` (${u.agency.name})` : " (brand team)"}${u.scope === "agency_private" ? ", a private draft of your team" : ""}${u.campaign ? `, campaign "${u.campaign.name}"` : ""}${u.audience ? `, audience: ${u.audience}` : ""}. ${u.body} Source: ${u.sourceRef}.`,
+      info: { name: u.title, body: u.body, kind: u.kind, campaign: u.campaign?.name },
     });
   }
   for (const p of plans) {
@@ -90,6 +127,7 @@ export async function gatherRecords(v: Viewer, f: ChatFilters): Promise<ChatReco
       ref: refOf("plan", p.id), type: "plan", id: p.id, date: cur.createdAt, channel: p.channel.name, shared: p.scope === "brand_shared", link: `${base}/plans/${p.id}`, planId: p.id, messageLineageId: cur.messageLineageId,
       title: `${p.channel.name} plan: ${cur.title}`,
       text: `${p.channel.name} plan by ${p.agency?.name ?? "the brand team"} for "${p.campaign.name}"${p.scope === "agency_private" ? " (a private draft of your team)" : ""}. Status: ${cur.status}. Objective: ${cur.objective}. Audience: ${cur.audience}. Message: ${cur.message}. Brief: ${cur.brief} Assets: ${cur.assets}. Runs ${toDay(cur.startsOn)} to ${toDay(cur.endsOn)}${cur.launchOn ? `, launches ${toDay(cur.launchOn)}` : ""}.${changed}`,
+      info: { name: cur.title, body: cur.objective, campaign: p.campaign.name, status: cur.status, launch: cur.launchOn, until: cur.endsOn, message: cur.message, brief: cur.brief, assets: cur.assets },
     });
   }
   for (const c of campaigns) {
@@ -97,6 +135,7 @@ export async function gatherRecords(v: Viewer, f: ChatFilters): Promise<ChatReco
       ref: refOf("campaign", c.id), type: "campaign", id: c.id, date: c.startsOn, channel: null, shared: true, link: `${base}/campaigns/${c.id}`,
       title: `Campaign: ${c.name}`,
       text: `Campaign "${c.name}" (${c.status}). ${c.summary} Runs ${toDay(c.startsOn)} to ${toDay(c.endsOn)}${c.launchOn ? `, launch date ${toDay(c.launchOn)}` : ""}.`,
+      info: { name: c.name, body: c.summary, status: c.status, launch: c.launchOn, until: c.endsOn, campaign: c.name },
     });
   }
   for (const s of strategy) {
@@ -105,16 +144,18 @@ export async function gatherRecords(v: Viewer, f: ChatFilters): Promise<ChatReco
       ref: refOf("strategy", s.id), type: "strategy", id: s.id, date: s.effectiveFrom, channel: null, shared: true, link: `${base}/strategy/${s.lineageId}`, messageLineageId: s.kind === "message" ? s.lineageId : null,
       title: `${STRATEGY_KIND_SINGULAR[s.kind]}: ${s.title}`,
       text: `${STRATEGY_KIND_SINGULAR[s.kind]} (version ${s.version}, ${current ? "in effect now" : "no longer in effect"}; effective ${toDay(s.effectiveFrom)}${s.effectiveTo ? ` to ${toDay(s.effectiveTo)}` : " onwards"}): ${s.title}. ${s.body}${s.metric ? ` Metric: ${s.metric}.` : ""}${s.baseline ? ` Baseline: ${s.baseline}.` : ""}${s.target ? ` Target: ${s.target}.` : ""}${s.happensOn ? ` Date: ${toDay(s.happensOn)}.` : ""} Why: ${s.reason}`,
+      info: { name: s.title, body: s.body, kind: s.kind, current, lineage: s.lineageId, metric: s.metric, baseline: s.baseline, target: s.target, reason: s.reason, until: s.effectiveTo, happens: s.happensOn },
     });
   }
   for (const d of decisions) {
-    out.push({ ref: refOf("decision", d.id), type: "decision", id: d.id, date: d.decidedOn, channel: null, shared: true, link: `${base}/strategy#decisions`, title: `Decision: ${d.title}`, text: `Decision (${d.outcome}) on ${toDay(d.decidedOn)}: ${d.title}. Reason: ${d.reason}` });
+    out.push({ ref: refOf("decision", d.id), type: "decision", id: d.id, date: d.decidedOn, channel: null, shared: true, link: `${base}/strategy#decisions`, title: `Decision: ${d.title}`, text: `Decision (${d.outcome}) on ${toDay(d.decidedOn)}: ${d.title}. Reason: ${d.reason}`, info: { name: d.title, result: d.outcome, reason: d.reason } });
   }
   for (const o of outcomes) {
     out.push({
       ref: refOf("outcome", o.id), type: "outcome", id: o.id, date: o.reviewedOn, channel: null, shared: true, link: o.launchId ? `${base}/launches/${o.launchId}` : `${base}/launches`,
       title: `Reviewed result: ${o.title}`,
       text: `Reviewed result (${RESULT_LABEL[o.result]}, ${STRENGTH_LABEL[o.strength].toLowerCase()}${o.approved ? ", approved" : ", not yet approved"}) on ${toDay(o.reviewedOn)} for "${o.title}"${o.launch ? ` (KPI: ${o.launch.kpi})` : ""}: ${o.summary}${o.caveat ? ` Caveat: ${o.caveat}` : ""} This is an observed change, not proof that the work caused it.`,
+      info: { name: o.title, body: o.summary, result: o.result, strength: o.strength, caveat: o.caveat, campaign: o.launch?.campaign?.name },
     });
   }
   for (const d of deps) {
@@ -122,10 +163,11 @@ export async function gatherRecords(v: Viewer, f: ChatFilters): Promise<ChatReco
       ref: refOf("dependency", d.id), type: "dependency", id: d.id, date: d.neededOn, channel: d.neededByPlan?.channel.name ?? null, shared: true, link: `${base}/campaigns/${d.campaignId}`,
       title: `Needed: ${d.title}`,
       text: `Open need: ${d.title}${d.neededOn ? `, needed by ${toDay(d.neededOn)}` : ""}${d.neededByPlan ? ` for ${d.neededByPlan.channel.name}` : ""}. Owner: ${d.ownerChannel?.name ?? "nobody yet"}.`,
+      info: { name: d.title, owner: d.ownerChannel?.name ?? null, campaign: d.campaign.name },
     });
   }
   for (const k of tasks) {
-    out.push({ ref: refOf("task", k.id), type: "task", id: k.id, date: k.dueOn, channel: k.ownerChannel?.name ?? null, shared: true, link: `${base}/tasks/${k.id}`, title: `Task: ${k.title}`, text: `Open task (${k.status}) for ${k.ownerChannel?.name ?? "no channel"}: ${k.title}${k.dueOn ? `, due ${toDay(k.dueOn)}` : ""}.` });
+    out.push({ ref: refOf("task", k.id), type: "task", id: k.id, date: k.dueOn, channel: k.ownerChannel?.name ?? null, shared: true, link: `${base}/tasks/${k.id}`, title: `Task: ${k.title}`, text: `Open task (${k.status}) for ${k.ownerChannel?.name ?? "no channel"}: ${k.title}${k.dueOn ? `, due ${toDay(k.dueOn)}` : ""}.`, info: { name: k.title, body: k.detail, status: k.status, campaign: k.campaign?.name } });
   }
   return out;
 }
@@ -192,6 +234,10 @@ export type Stored = {
   evidence?: string[];
   /** Answer text removed by the server check, so the reader knows. */
   removed?: number;
+  /** How many records were looked through. */
+  searched?: number;
+  /** Questions worth asking next. */
+  followUps?: string[];
   note?: string;
 };
 
@@ -215,11 +261,11 @@ export function normaliseQuestion(q: string) {
   return q.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-async function factsFor(v: Viewer, question: string, shared: ChatRecord[], f: ChatFilters): Promise<{ facts: Facts; key: string; provider: "claude" | "builtin" }> {
+async function factsFor(v: Viewer, question: string, shared: ChatRecord[], f: ChatFilters, choice: Choice, prev: Previous | null): Promise<{ facts: Facts; key: string; provider: "claude" | "builtin" }> {
   const fingerprint = shared.map((r) => `${r.ref}@${r.date ? r.date.getTime() : 0}@${r.text.length}`).sort().join(",");
   const provider = (await claudeAllowed(v.brandId)) ? "claude" : "builtin";
   const key = createHash("sha256")
-    .update([provider, normaliseQuestion(question), f.campaignId ?? "", f.from ? toDay(f.from) : "", f.to ? toDay(f.to) : "", toDay(today(v)), fingerprint].join("|"))
+    .update([provider, normaliseQuestion(question), choice.reading.followUp && prev ? `${normaliseQuestion(prev.question)}>${prev.refs[0] ?? ""}` : "", f.campaignId ?? "", f.from ? toDay(f.from) : "", f.to ? toDay(f.to) : "", toDay(today(v)), fingerprint].join("|"))
     .digest("hex");
   const cached = await db.factsCache.findUnique({ where: { brandId_key: { brandId: v.brandId, key } } });
   if (cached) return { facts: FactsSchema.parse(cached.facts), key, provider };
@@ -228,14 +274,14 @@ async function factsFor(v: Viewer, question: string, shared: ChatRecord[], f: Ch
   if (provider === "claude") {
     const { value, usage } = await askStructured({
       system: FACTS_SYSTEM,
-      prompt: `Today is ${toDay(today(v))}.\nQuestion: ${question}\n\nRecords:\n${shared.map(line).join("\n")}`,
+      prompt: `Today is ${toDay(today(v))}.\nQuestion: ${question}\n\nRecords:\n${recordsToRead(question, shared, choice, today(v)).map(line).join("\n")}`,
       schema: FactsSchema,
       effort: "medium",
     });
     await recordUsage(v.brandId, v.userId, "chat_facts", usage);
     facts = value;
   } else {
-    facts = builtinFacts(v, question, shared);
+    facts = builtinFacts(v, shared);
   }
   const allowed = new Set(shared.map((r) => r.ref));
   facts = { ...facts, channels: facts.channels.map((c) => ({ ...c, refs: c.refs.filter((r) => allowed.has(r)) })), memory: facts.memory.map((m) => ({ ...m, refs: m.refs.filter((r) => allowed.has(r)) })).filter((m) => m.refs.length) };
@@ -268,16 +314,17 @@ async function perspectiveFor(
   facts: Facts,
   all: ChatRecord[],
   history: string,
+  choice: Choice,
 ): Promise<{ answer: Answer; provider: "claude" | "builtin" }> {
   const own = all.filter((r) => (r.type === "plan" || r.type === "update") && (r.channel === persp.channelName || !r.shared));
   const messages = all.filter((r) => r.type === "strategy" && r.messageLineageId && r.text.includes("in effect now"));
-  if (!(await claudeAllowed(v.brandId))) return { answer: builtinAnswer(v, question, persp, facts, all), provider: "builtin" };
+  if (!(await claudeAllowed(v.brandId))) return { answer: writeAnswer(question, persp, facts, choice, all, today(v)), provider: "builtin" };
   const factsText = [
     ...facts.channels.map((c) => `- ${c.channel}: planned or live: ${c.plannedOrLive} Changed: ${c.changed || "nothing recent"} [${c.refs.join(", ")}]`),
     ...facts.memory.map((m) => `- Memory: ${m.statement} [${m.refs.join(", ")}]`),
     ...facts.gaps.map((g) => `- Gap: ${g}`),
   ].join("\n");
-  const relevant = new Set([...facts.channels.flatMap((c) => c.refs), ...facts.memory.flatMap((m) => m.refs)]);
+  const relevant = new Set([...choice.refs, ...facts.channels.flatMap((c) => c.refs), ...facts.memory.flatMap((m) => m.refs)]);
   const cited = all.filter((r) => relevant.has(r.ref));
   const { value, usage } = await askStructured({
     system: PERSPECTIVE_SYSTEM,
@@ -334,118 +381,29 @@ export function checkAnswer(answer: Answer, allowed: Map<string, ChatRecord>, pr
 }
 
 // ---------------------------------------------------------------------------------------------
-// Built-in answers (used when Claude is not connected): plain rules over the same records
+// The channel summary without Claude (the rest of the answer is written in answers.ts)
 // ---------------------------------------------------------------------------------------------
 
-const MEMORY_NOW = /\b(aim|aiming|target|goal|goals|priorit)/i;
-const MEMORY_PAST = /\b(last quarter|last year|previous|previously|before|used to|why did we|earlier)\b/i;
-
-function builtinFacts(v: Viewer, question: string, shared: ChatRecord[]): Facts {
+function builtinFacts(v: Viewer, shared: ChatRecord[]): Facts {
   const t = today(v);
   const channels = new Map<string, ChatRecord[]>();
   for (const r of shared) if (r.channel && (r.type === "update" || r.type === "plan")) channels.set(r.channel, [...(channels.get(r.channel) ?? []), r]);
   const out: Facts = { channels: [], memory: [], gaps: [] };
   for (const [channel, recs] of channels) {
-    const plans = recs.filter((r) => r.type === "plan");
+    const plans = recs.filter((r) => r.type === "plan" && r.info?.status !== "reviewed").sort((a, b) => (a.info?.launch?.getTime() ?? Infinity) - (b.info?.launch?.getTime() ?? Infinity));
     const updates = recs.filter((r) => r.type === "update").sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
     const recent = updates.filter((u) => u.date && u.date >= addDays(t, -14));
+    if (!plans.length && !recent.length && !updates.some((u) => u.date && u.date >= addDays(t, -60))) continue;
     out.channels.push({
       channel,
-      plannedOrLive: plans.length ? plans.map((p) => p.title.replace(`${channel} plan: `, "")).join("; ") : updates[0] ? updates[0].title : "Nothing planned in the records.",
+      plannedOrLive: plans.length ? plans.map((p) => p.info?.name ?? p.title).join("; ") : updates[0] ? updates[0].title : "Nothing planned in the records.",
       changed: recent.length ? recent.slice(0, 3).map((u) => `${formatDay(u.date!, t)}: ${u.title}`).join(". ") : "",
       refs: [...plans, ...recent.slice(0, 3)].map((r) => r.ref),
     });
     if (!recent.length) out.gaps.push(`No update from ${channel} in the last two weeks.`);
   }
-  const strategy = shared.filter((r) => r.type === "strategy");
-  if (MEMORY_NOW.test(question) || MEMORY_PAST.test(question)) {
-    const past = MEMORY_PAST.test(question);
-    for (const s of strategy) {
-      const now = s.text.includes("in effect now");
-      if ((past && !now) || (!past && now && /^(Goal|Success measure|Priority audience)/.test(s.title))) out.memory.push({ statement: `${s.title} (effective ${s.date ? formatDay(s.date, t) : "undated"}${now ? ", in effect now" : ", no longer in effect"}).`, refs: [s.ref] });
-    }
-    for (const d of shared.filter((r) => r.type === "decision")) {
-      if (!past || (d.date && d.date < addDays(t, -60))) out.memory.push({ statement: `${d.title} on ${formatDay(d.date!, t)}.`, refs: [d.ref] });
-    }
-    if (past && !out.memory.length) out.gaps.push("No goals or decisions from that period are recorded.");
-  }
-  for (const d of shared.filter((r) => r.type === "dependency" && r.text.includes("Owner: nobody yet"))) out.gaps.push(`Nobody owns "${d.title.replace("Needed: ", "")}" yet.`);
-  for (const o of shared.filter((r) => r.type === "outcome" && r.text.includes("Inconclusive"))) out.memory.push({ statement: `${o.title}: the result was inconclusive.`, refs: [o.ref] });
+  for (const d of shared.filter((r) => r.type === "dependency" && !r.info?.owner)) out.gaps.push(`Nobody owns "${d.info?.name ?? d.title}" yet.`);
   return out;
-}
-
-const firstSentence = (s: string) => (s.split(/(?<=\.)\s/)[0] ?? s).slice(0, 220);
-/** Wrap a title in quotes unless it already starts with one. */
-const quoted = (s: string) => (/^["“]/.test(s) ? s : `"${s}"`);
-/** A test's conditions matter as much as its result, so they are carried into the answer. */
-const conditions = (s: string) => s.match(/Test conditions?:\s*([^\n]+?)(?:\s+Source:.*)?(?:\n|$)/i)?.[1]?.trim();
-
-function builtinAnswer(v: Viewer, question: string, persp: Perspective, facts: Facts, all: ChatRecord[]): Answer {
-  const t = today(v);
-  const byRef = new Map(all.map((r) => [r.ref, r]));
-  const myPlans = all.filter((r) => r.type === "plan" && r.channel === persp.channelName && r.shared);
-  const myPlan = myPlans[0];
-  const others = facts.channels.filter((c) => c.channel !== persp.channelName);
-  const otherFindings = all
-    .filter((r) => r.type === "update" && r.shared && r.channel !== persp.channelName && r.date && r.date >= addDays(t, -21))
-    .filter((r) => /Market signal|Audience question|Creative test|Result|Caveat/.test(r.text))
-    .slice(0, 3);
-  const answer: Answer = { headline: "", byChannel: [], points: [], approvedMessage: null, gaps: [...facts.gaps], proposal: null };
-
-  for (const c of others) {
-    const recs = c.refs.map((r) => byRef.get(r)).filter((r): r is ChatRecord => !!r);
-    const finding = recs.find((r) => r.type === "update");
-    answer.byChannel.push({
-      channel: c.channel,
-      plannedOrLive: c.plannedOrLive,
-      changed: c.changed || "Nothing new in the last two weeks.",
-      relevance: finding && myPlan ? `Worth checking against your plan "${myPlan.title.replace(`${persp.channelName} plan: `, "")}".` : finding ? "Worth knowing." : "Not much for you right now.",
-      nextStep: finding ? `Read ${quoted(finding.title)} and decide whether your next piece of work should reflect it.` : "No action needed.",
-      refs: c.refs,
-    });
-  }
-  for (const f of otherFindings) {
-    const cond = conditions(f.text);
-    answer.points.push({ type: "observation", text: `${f.channel}, ${formatDay(f.date!, t)}: ${f.title}. ${firstSentence(f.text.split(". ").slice(1).join(". "))}${cond ? ` Test conditions: ${cond}` : ""}`, refs: [f.ref] });
-  }
-  if (myPlan) {
-    const dateLine = myPlan.text.match(/launches (\d{4}-\d{2}-\d{2})/);
-    answer.points.push({ type: "observation", text: `Your plan: ${myPlan.title.replace(`${persp.channelName} plan: `, "")}${dateLine ? `, launching ${formatDay(new Date(`${dateLine[1]}T00:00:00Z`), t)}` : ""}.`, refs: [myPlan.ref] });
-    // What the asker's own team has said lately (a booked shoot, a live test), so the dates are in view.
-    const own = all
-      .filter((r) => r.type === "update" && r.shared && r.channel === persp.channelName && r.date && r.date >= addDays(t, -14))
-      .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))
-      .slice(0, 2);
-    for (const r of own) answer.points.push({ type: "observation", text: `Your team, ${formatDay(r.date!, t)}: ${r.title}.`, refs: [r.ref] });
-    for (const f of otherFindings) {
-      answer.points.push({ type: "hypothesis", text: `Reflecting ${quoted(f.title)} in your plan could help. Test it before treating it as proven.`, refs: [f.ref] });
-    }
-  }
-  for (const m of facts.memory) answer.points.push({ type: "observation", text: m.statement, refs: m.refs });
-
-  const messages = all.filter((r) => r.type === "strategy" && r.messageLineageId && r.text.includes("in effect now"));
-  const fit = messages.find((m) => m.messageLineageId === myPlan?.messageLineageId) ?? messages[0];
-  if (fit) answer.approvedMessage = { text: fit.title.replace(/^Approved message: /, ""), ref: fit.ref };
-
-  if (myPlan && otherFindings.length) {
-    const brief = myPlan.text.match(/Brief: (.*?) Assets:/)?.[1] ?? "";
-    const addition = otherFindings.map((f) => `respond to ${quoted(f.title)} (${f.channel})`).join("; ");
-    answer.proposal = {
-      planRef: myPlan.ref,
-      title: `Update ${myPlan.title.replace(`${persp.channelName} plan: `, "")} using other teams' findings`,
-      change: `Add to the brief: ${addition}.`,
-      newBrief: `${brief}\n\nAdded after other teams' findings: ${addition}.`.trim(),
-      sourceRefs: otherFindings.map((f) => f.ref),
-    };
-  }
-  const n = otherFindings.length;
-  answer.headline = facts.memory.length && (MEMORY_NOW.test(question) || MEMORY_PAST.test(question))
-    ? "Here is what the brand's records say, with the date of each."
-    : n
-      ? `${n} recent finding${n === 1 ? "" : "s"} from other teams may matter to ${persp.channelName === "the whole brand" ? "the brand" : persp.channelName}. Each is cited below; ideas to try are marked as hypotheses.`
-      : "Nothing new from other teams in this period. The channel summaries are below.";
-  answer.gaps.push("This answer was built from the records without Claude. Connect Claude for written recommendations.");
-  return answer;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -526,9 +484,9 @@ export async function getConversation(v: Viewer, id: string) {
   const refs = c.messages.flatMap((m) => m.citedRefs);
   const visible = await resolveRefs(v, refs);
   const messages = c.messages.map((m) => {
-    if (m.role !== "assistant" || !m.answer) return { id: m.id, role: m.role, text: m.text, stored: null as Stored | null, hidden: 0 };
+    if (m.role !== "assistant" || !m.answer) return { id: m.id, role: m.role, text: m.text, helpful: m.helpful, stored: null as Stored | null, hidden: 0 };
     const { stored, hidden } = redact(m.answer as unknown as Stored, visible);
-    return { id: m.id, role: m.role, text: m.text, stored, hidden };
+    return { id: m.id, role: m.role, text: m.text, helpful: m.helpful, stored, hidden };
   });
   const channel = c.channelId ? await db.channel.findFirst({ where: { id: c.channelId, brandId: v.brandId }, select: { id: true, name: true } }) : null;
   return { ...c, messages, visible, channel };
@@ -543,6 +501,25 @@ const askInput = z.object({
   from: z.string().optional(),
   to: z.string().optional(),
 });
+
+/** The asker says whether an answer helped. Pressing the same choice again takes it back. */
+export async function rateAnswer(v: Viewer, messageId: string, helpful: boolean): Promise<Result> {
+  const m = await db.chatMessage.findFirst({ where: { id: messageId, role: "assistant", conversation: { brandId: v.brandId, userId: v.userId } }, select: { helpful: true } });
+  if (!m) return missing();
+  await db.chatMessage.update({ where: { id: messageId }, data: { helpful: m.helpful === helpful ? null : helpful } });
+  return ok(undefined);
+}
+
+/** The last question that was answered from records, for follow-ups. */
+function previousOf(messages: { role: string; text: string; citedRefs: string[] }[]): Previous | null {
+  let question = "";
+  let out: Previous | null = null;
+  for (const m of messages) {
+    if (m.role === "user" && !EVIDENCE_QUESTION.test(m.text)) question = m.text;
+    else if (m.role === "assistant" && m.citedRefs.length && question) out = { question, refs: m.citedRefs };
+  }
+  return out;
+}
 
 /**
  * Ask a question, in a new or existing conversation. Safe to repeat: the form's one-time key makes a
@@ -604,17 +581,21 @@ export async function ask(v: Viewer, conversationId: string | null, raw: unknown
     try {
       const records = await gatherRecords(v, filters);
       const shared = records.filter((r) => r.shared);
-      const { facts, key: factsKey, provider } = await factsFor(v, question, shared, filters);
+      // Chosen from shared records only, so every team's answer starts from the same facts.
+      const prev = previousOf(previous);
+      const choice = choose(question, shared, today(v), prev);
+      const { facts, key: factsKey, provider } = await factsFor(v, question, shared, filters, choice, prev);
       const history = previous
         .slice(-6)
         .map((m) => (m.role === "user" ? `Q: ${m.text}` : `A: ${(m.answer as unknown as Stored | null)?.answer?.headline ?? ""}`))
         .join("\n");
-      const { answer } = await perspectiveFor(v, question, { channelId: persp.id, channelName: persp.id ? persp.name : "the whole brand" }, facts, records, history);
+      const asker = { channelId: persp.id, channelName: persp.id ? persp.name : "the whole brand" };
+      const { answer } = await perspectiveFor(v, question, asker, facts, records, history, withOwnDrafts(question, choice, records, today(v)));
       const allowed = new Map(records.map((r) => [r.ref, r]));
       const proposable = new Set(records.filter((r) => r.type === "plan" && r.shared && r.channel === persp.name).map((r) => r.planId!));
       const checked = checkAnswer(answer, allowed, proposable);
       cited = [...new Set([...checked.answer.points.flatMap((x) => x.refs), ...checked.answer.byChannel.flatMap((x) => x.refs), ...(checked.answer.approvedMessage ? [checked.answer.approvedMessage.ref] : []), ...(checked.answer.proposal ? [checked.answer.proposal.planRef, ...checked.answer.proposal.sourceRefs] : [])])];
-      stored = { provider, factsKey, facts, answer: checked.answer, removed: checked.removed };
+      stored = { provider, factsKey, facts, answer: checked.answer, removed: checked.removed, searched: records.length, followUps: followUpsFor(choice, shared, asker) };
     } catch (e) {
       cited = [];
       stored = { provider: "builtin", note: e instanceof ClaudeDeclined ? "This question couldn't be answered. Try rephrasing it." : "Brand chat couldn't answer just now. Please try again in a moment." };

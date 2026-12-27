@@ -42,6 +42,11 @@ export function Answer({ stored, visible, today, hidden, brandSlug }: { stored: 
   }
   const a = stored.answer;
   if (!a) return <p className="muted">{stored.note}</p>;
+  const advice = a.byChannel.some((c) => c.relevance || c.nextStep);
+  // When the answer is simply what the first record says, show it once, in full, with its source.
+  const [first] = a.points;
+  const lead = first && first.text.startsWith(a.headline.replace(/ \d+ more [^.]* below\.$/, "").replace(/[.…]+$/, "")) ? first : null;
+  const points = lead ? a.points.slice(1) : a.points;
   const planId = a.proposal?.planRef.replace(/^plan:/, "");
   const sources = a.proposal?.sourceRefs.map((r) => r.replace(/^update:/, "")).join(",");
   const proposeHref = a.proposal
@@ -49,14 +54,15 @@ export function Answer({ stored, visible, today, hidden, brandSlug }: { stored: 
     : null;
   return (
     <div className="answer">
-      <p style={{ fontSize: 16 }}>{a.headline}</p>
+      <p style={{ fontSize: 16 }}>{lead ? lead.text : a.headline}</p>
+      {lead && <Cites refs={lead.refs} visible={visible} today={today} />}
       {hidden > 0 && <p className="callout warn" style={{ marginTop: 10 }}>{hidden} part{hidden === 1 ? "" : "s"} of this answer relied on records you can no longer see, so {hidden === 1 ? "it is" : "they are"} hidden.</p>}
       {!!stored.removed && <p className="small muted" style={{ marginTop: 6 }}>{stored.removed} statement{stored.removed === 1 ? " was" : "s were"} left out because no record you can see supports {stored.removed === 1 ? "it" : "them"}.</p>}
 
-      {a.points.length > 0 && (
+      {points.length > 0 && (
         <>
-          <h3>What the records show</h3>
-          {a.points.map((p, i) => (
+          <h3>{lead ? "Also on record" : "What the records show"}</h3>
+          {points.map((p, i) => (
             <div key={i} className="point">
               <Pill tone={POINT[p.type].tone}>{POINT[p.type].label}</Pill>
               <div>
@@ -72,15 +78,14 @@ export function Answer({ stored, visible, today, hidden, brandSlug }: { stored: 
         <>
           <h3>Channel by channel</h3>
           <table className="list">
-            <thead><tr><th style={{ width: "14%" }}>Channel</th><th>Planned or live</th><th>What changed</th><th>Why it matters to you</th><th>Next step</th></tr></thead>
+            <thead><tr><th style={{ width: "14%" }}>Channel</th><th>Planned or live</th><th>What changed</th>{advice && <><th>Why it matters to you</th><th>Next step</th></>}</tr></thead>
             <tbody>
               {a.byChannel.map((c, i) => (
                 <tr key={i} style={{ verticalAlign: "top" }}>
                   <td><Channel name={c.channel} /><Cites refs={c.refs.slice(0, 2)} visible={visible} today={today} /></td>
                   <td className="small" style={{ whiteSpace: "normal" }}>{c.plannedOrLive}</td>
                   <td className="small" style={{ whiteSpace: "normal" }}>{c.changed}</td>
-                  <td className="small" style={{ whiteSpace: "normal" }}>{c.relevance}</td>
-                  <td className="small" style={{ whiteSpace: "normal" }}>{c.nextStep}</td>
+                  {advice && <><td className="small" style={{ whiteSpace: "normal" }}>{c.relevance}</td><td className="small" style={{ whiteSpace: "normal" }}>{c.nextStep}</td></>}
                 </tr>
               ))}
             </tbody>
@@ -109,6 +114,7 @@ export function Answer({ stored, visible, today, hidden, brandSlug }: { stored: 
           <div style={{ marginTop: 8 }}><Link className="btn secondary" href={proposeHref}>Propose this change</Link></div>
         </div>
       )}
+      {!!stored.searched && <p className="small muted" style={{ marginTop: 14 }}>Looked through {stored.searched} records you can see.</p>}
     </div>
   );
 }

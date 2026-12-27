@@ -4,16 +4,18 @@
 // messages). Each one can be saved to the shared campaign as a proposal, pre-filled with its source
 // and receiving channels; once that proposal exists the suggestion isn't offered again.
 //
-// Matching is plain rules: words two records share, weighted so that words every record uses (the
-// product name, say) count for nothing. It never sees anything the viewer can't.
+// A finding is matched to a plan by meaning and by the words they share (lib/ai/rank.ts), with words
+// every plan uses (the product name, say) counting for little. It never sees anything the viewer can't.
+import { terms } from "../ai/words";
 import type { Viewer } from "../access/viewer";
 import { isBrandStaff } from "../access/viewer";
 import { proposalWhere, visibleWhere } from "../access/scope";
 import { daysBetween, formatDay, toDay } from "../dates";
 import { db } from "../db";
+import { bearingOn, FITS, actionFor } from "./answers";
 import { campaignBoard, listPlans, type PlanView } from "./campaigns";
 import { addDays, today } from "./shared";
-import { words } from "./similarity";
+
 
 export type OpportunityKind = "test_finding" | "reuse_asset" | "coordinate_audience" | "resolve_conflict";
 
@@ -42,51 +44,13 @@ export type Opportunity = {
   score: number;
 };
 
-// Words that say nothing about the topic in short marketing notes.
-const FILLER = new Set(
-  "one two three four five six seven eight nine ten first last next week weeks day days month months year ago time times about most many much some any every each other than also only just now still like whether which what when where who how why say says said nothing something keep keeps come comes need needs want go goes around over under per vs versus illustrative figure figures number numbers percent brand team channel campaign plan launch launches live planned shopper shoppers customer customers people show bring short long way".split(" "),
-);
+const words = (text: string) => terms(text).map((x) => x.key);
 
-// Retail topics that are worded many ways: a question about sizing and a plan about fit are the same topic.
-const TOPIC: Record<string, string> = {
-  fit: "fit", size: "fit", stretch: "fit", tight: "fit", loose: "fit",
-  fabric: "fabric", material: "fabric", seethrough: "fabric", sheer: "fabric", transparent: "fabric", transparency: "fabric", lining: "fabric", opaque: "fabric", texture: "fabric", weave: "fabric",
-  price: "price", discount: "price", sale: "price", promotion: "price", promo: "price", offer: "price",
-  delivery: "delivery", shipping: "delivery", returns: "delivery", return: "delivery",
-};
-
-function topicWords(text: string) {
-  return words(text.replace(/see[-\s]through/gi, "seethrough").replace(/\blinings?\b/gi, "sheer"))
-    .map((w) => (/(ch|sh|x)e$/.test(w) ? w.slice(0, -1) : w))
-    .map((w) => TOPIC[w] ?? w)
-    .filter((w) => !FILLER.has(w) && !/^\d+$/.test(w));
-}
-
-// What a plan is about, for matching findings and work: not its audience, which most plans share.
-const planText = (p: PlanView) => `${p.current.title} ${p.current.objective} ${p.current.message} ${p.current.brief} ${p.current.assets}`;
 /** Wrap in quotes unless the text already starts with one. */
 const quoted = (s: string) => (/^["“]/.test(s) ? s : `"${s}"`);
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 /** Lower-case the first letter for use mid-sentence, leaving acronyms such as "FAQ" alone. */
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
-
-/** Inverse document frequency over a set of texts: words in most of them count for nothing. */
-function weigher(texts: string[][]) {
-  const df = new Map<string, number>();
-  for (const t of texts) for (const w of new Set(t)) df.set(w, (df.get(w) ?? 0) + 1);
-  const n = Math.max(texts.length, 1);
-  return (w: string) => {
-    const f = df.get(w) ?? 0;
-    if (!f || f / n > 0.45) return 0;
-    return Math.log(1 + n / f);
-  };
-}
-
-function overlap(a: string[], b: string[], weight: (w: string) => number) {
-  const bs = new Set(b);
-  const shared = [...new Set(a)].filter((w) => bs.has(w) && weight(w) > 0);
-  return { shared, score: shared.reduce((n, w) => n + weight(w), 0) };
-}
 
 const jaccard = (a: string[], b: string[]) => {
   const A = new Set(a);
@@ -94,6 +58,21 @@ const jaccard = (a: string[], b: string[]) => {
   const inter = [...A].filter((x) => B.has(x)).length;
   return A.size + B.size ? inter / (A.size + B.size - inter) : 0;
 };
+
+/** Which other teams' current plans a shared update bears on, and which part of each. Only plans the viewer can see. */
+export async function whoItMattersTo(v: Viewer, u: { title: string; body: string; kind: string; channelId: string; campaignId: string | null }) {
+  const plans = (await listPlans(v, { activeOnly: true })).filter((p) => p.scope === "brand_shared" && p.current.status !== "reviewed");
+  const byId = new Map(plans.map((p) => [p.id, p]));
+  const bears = bearingOn(plans.map((p) => ({ id: p.id, campaign: p.campaignId, title: p.current.title, objective: p.current.objective, message: p.current.message, brief: p.current.brief, assets: p.current.assets })));
+  return bears({ ...u, campaign: u.campaignId })
+    .filter((x) => x.score >= FITS && byId.get(x.id)!.channelId !== u.channelId)
+    .slice(0, 4)
+    .map((x) => {
+      const p = byId.get(x.id)!;
+      const part = x.part === p.current.title || x.part.startsWith(`${p.current.title}. `) ? null : clip(x.part, 110);
+      return { planId: p.id, title: p.current.title, channel: p.channel.name, channelSlug: p.channel.slug, part, mine: isBrandStaff(v) || (v.agencyId !== null && p.agencyId === v.agencyId) };
+    });
+}
 
 /**
  * Suggestions for this viewer. Agency people see the ones that would change their own team's plans;
@@ -121,28 +100,29 @@ export async function findOpportunities(v: Viewer, f: { campaignId?: string; lim
   const takenKeys = new Set(taken.map((p) => p.opportunityKey).filter(Boolean));
   const cited = new Set(taken.flatMap((p) => p.sources.map((s) => `${s.updateId}:${p.targetPlanId}`)));
 
-  const planWords = new Map(plans.map((p) => [p.id, topicWords(planText(p))]));
-  const findingWords = new Map(findings.map((u) => [u.id, topicWords(`${u.title} ${u.body}`)]));
-  const weight = weigher([...planWords.values(), ...findingWords.values()]);
+  const texts = plans.map((p) => ({ id: p.id, campaign: p.campaignId, title: p.current.title, objective: p.current.objective, message: p.current.message, brief: p.current.brief, assets: p.current.assets }));
+  const bears = bearingOn(texts);
+  /** For each finding: how it fits every plan. */
+  const fits = new Map(findings.map((u) => [u.id, new Map(bears({ ...u, campaign: u.campaignId }).map((x) => [x.id, x]))]));
   const out: Opportunity[] = [];
   const campaignOf = (p: PlanView) => ({ id: p.campaign.id, name: p.campaign.name });
-  const planRef = (p: PlanView) => ({ id: p.id, title: p.current.title, channel: p.channel.name, channelId: p.channel.id });
+  const planRef = (p: PlanView) => ({ id: p.id, campaign: p.campaignId, title: p.current.title, channel: p.channel.name, channelId: p.channel.id });
 
   // 1. Another channel's finding that bears on one of my plans.
   for (const p of mine) {
     const candidates = findings
       .filter((u) => u.channelId !== p.channelId && !usedBy.has(`${u.id}:${p.channelId}`) && !cited.has(`${u.id}:${p.id}`))
-      .map((u) => ({ u, ...overlap(findingWords.get(u.id)!, planWords.get(p.id)!, weight) }))
-      .filter((x) => x.shared.length >= 1 && x.score >= 1.0)
+      .map((u) => ({ u, ...fits.get(u.id)!.get(p.id)! }))
+      .filter((x) => x.score >= FITS)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 2);
-    for (const { u, shared, score } of candidates) {
+      .slice(0, 3);
+    for (const { u, shared, score, part } of candidates) {
       const age = daysBetween(u.observedOn, t);
       out.push({
         key: `test:${u.id}:${p.id}`,
         kind: "test_finding",
         title: `${u.channel.name}: ${quoted(clip(u.title, 90))}`,
-        why: `${u.channel.name} saw this ${age === 0 ? "today" : age === 1 ? "yesterday" : `${age} days ago`}. It touches ${p.channel.name}'s plan "${p.current.title}" (${shared.slice(0, 4).join(", ")}).`,
+        why: `${u.channel.name} saw this ${age === 0 ? "today" : age === 1 ? "yesterday" : `${age} days ago`}. It touches ${part === p.current.title ? `${p.channel.name}'s plan "${p.current.title}"` : `"${clip(part, 90)}" in ${p.channel.name}'s plan "${p.current.title}"`}${shared.length ? ` (${shared.slice(0, 4).join(", ")})` : ""}.`,
         shared,
         campaign: campaignOf(p),
         plan: planRef(p),
@@ -150,7 +130,7 @@ export async function findOpportunities(v: Viewer, f: { campaignId?: string; lim
         receivingChannelIds: [p.channelId],
         draft: {
           title: clip(`Act on ${u.channel.name}'s finding in "${p.current.title}"`, 160),
-          change: `Change "${p.current.title}" to respond to what ${u.channel.name} saw: ${clip(u.title, 200)}`,
+          change: `${clip(actionFor(u.kind, u.title, u.channel.name), 260)}.`,
           rationale: `${u.channel.name} found (${formatDay(u.observedOn, t)}): ${clip(u.body, 600)}`,
           newBrief: p.current.brief || undefined,
         },
@@ -160,21 +140,29 @@ export async function findOpportunities(v: Viewer, f: { campaignId?: string; lim
   }
 
   // 2. Work another team is already making that one of my plans could use.
+  // Pictures and footage are useful on nearly any page, ad or email of the same campaign; a guide or an
+  // FAQ only where the plan is about the same thing. Ads, posts and emails themselves can't be reused.
+  const reuse = (made: { assets: string; brief: string }, mineId: string) => {
+    const visual = /\b(videos?|clips?|reels?|stills?|photos?|images?|footage|illustrations?)\b/i.test(made.assets);
+    if (!visual && !/\b(guides?|faqs?|quiz|testimonials?|reviews?)\b/i.test(made.assets)) return null;
+    const r = bears({ title: made.assets, body: made.brief }).find((x) => x.id === mineId);
+    return r && r.score >= (visual ? 0.12 : 0.3) ? r : null;
+  };
   for (const p of mine) {
     for (const q of plans) {
       if (q.id === p.id || q.channelId === p.channelId || q.campaignId !== p.campaignId || !q.current.assets.trim()) continue;
       // Already arranged between the two teams, either way round.
       if (deps.some((d) => (d.neededByPlanId === p.id && d.ownerChannelId === q.channelId) || (d.neededByPlanId === q.id && d.ownerChannelId === p.channelId))) continue;
-      const assetWords = new Set(topicWords(q.current.assets));
-      const { shared, score } = overlap(topicWords(`${q.current.assets} ${q.current.brief}`), planWords.get(p.id)!, weight);
-      // One shared word is enough only when it names the asset itself or a shopper topic (fit, fabric…).
-      if (!shared.length || score < 1.0 || (shared.length < 2 && !shared.some((w) => assetWords.has(w) || Object.values(TOPIC).includes(w)))) continue;
+      // Footage from another team's shoot only helps a plan that isn't itself a shoot.
+      if (/\bshoot\b/i.test(p.current.title)) continue;
+      const fit = reuse(q.current, p.id);
+      if (!fit) continue;
       out.push({
         key: `reuse:${q.id}:${p.id}`,
         kind: "reuse_asset",
         title: `Reuse ${q.channel.name}'s ${lower(clip(q.current.assets, 80))} in "${p.current.title}"`,
-        why: `${q.channel.name} is already making ${lower(clip(q.current.assets, 120))} for "${q.current.title}". It overlaps with ${p.channel.name}'s plan (${shared.slice(0, 4).join(", ")}).`,
-        shared,
+        why: `${q.channel.name} is already making ${lower(clip(q.current.assets, 120))} for "${q.current.title}", in the same campaign. ${p.channel.name} could use ${/s\b/.test(q.current.assets) ? "them" : "it"} rather than making something similar.`,
+        shared: fit.shared,
         campaign: campaignOf(p),
         plan: planRef(p),
         sourceIds: [],
@@ -185,7 +173,7 @@ export async function findOpportunities(v: Viewer, f: { campaignId?: string; lim
           rationale: `${q.channel.name} is already making this for the same campaign, so reusing it saves making something similar twice and keeps the look consistent.`,
           newBrief: p.current.brief || undefined,
         },
-        score: 6 + score,
+        score: 6 + fit.score,
       });
     }
   }

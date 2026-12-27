@@ -71,6 +71,7 @@ model Brand {
   appointments        Appointment[]
   updates             Update[]
   auditEvents         AuditEvent[]
+  jobRuns             JobRun[]
   strategyItems       StrategyItem[]
   decisions           Decision[]
   campaigns           Campaign[]
@@ -844,6 +845,8 @@ model ChatMessage {
   text           String
   /// The structured answer (assistant messages only).
   answer         Json?
+  /// Whether the asker said the answer helped (assistant messages only).
+  helpful        Boolean?
   /// "type:id" for every record the answer may cite.
   citedRefs      String[]
   channelId      String?
@@ -1077,6 +1080,22 @@ model SyncRun {
   error      String?
 
   source AnalyticsSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+}
+
+/// One day's (or week's) background work for a brand. Unique, so it runs once however it is started.
+model JobRun {
+  id         String    @id @default(cuid())
+  brandId    String
+  /// "daily" or "weekly"; a weekly run is filed under its Monday.
+  kind       String
+  day        DateTime  @db.Date
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  report     Json?
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, kind, day])
 }
 
 /// A known tracking change (e.g. a new consent banner), surfaced next to any comparison it overlaps.

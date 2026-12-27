@@ -1,8 +1,9 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
+import { TEST_WORKERS } from "./tests/databases";
 
 export default defineConfig({
   resolve: { alias: { "@": path.resolve("src") } },
-  // One test file at a time: they share the test database and reset it.
-  test: { environment: "node", fileParallelism: false, setupFiles: ["tests/setup.ts"] },
+  // Each worker resets its own test database, so files can run side by side.
+  test: { environment: "node", maxWorkers: TEST_WORKERS, setupFiles: ["tests/setup.ts"] },
 });

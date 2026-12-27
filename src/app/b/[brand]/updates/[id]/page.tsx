@@ -8,6 +8,7 @@ import { Channel, Day, Field, Section } from "@/components/ui";
 import { ScopeTag, scopeExplainer } from "@/components/UpdateCard";
 import { postableChannels } from "@/lib/data/channels";
 import { RESULT_LABEL, usesOfUpdate } from "@/lib/data/launches";
+import { whoItMattersTo } from "@/lib/data/opportunities";
 import { proposablePlans } from "@/lib/data/proposals";
 import { viewerFor } from "@/lib/access/page";
 import { dayOf } from "@/lib/data/shared";
@@ -29,7 +30,7 @@ export default async function UpdatePage({ params }: Props) {
   const today = todayIn(v.brandTimezone);
   const canShare = u.scope === "agency_private" && u.agencyId !== null && u.agencyId === v.agencyId;
   const shared = u.scope === "brand_shared";
-  const [uses, mine, plans] = shared ? await Promise.all([usesOfUpdate(v, u.id), postableChannels(v), proposablePlans(v)]) : [[], [], []];
+  const [uses, mine, plans, matters] = shared ? await Promise.all([usesOfUpdate(v, u.id), postableChannels(v), proposablePlans(v), whoItMattersTo(v, u)]) : [[], [], [], []];
   const myPlans = plans.filter((p) => mine.some((m) => m.name === p.channel.name));
   const b = `/b/${v.brandSlug}`;
 
@@ -96,6 +97,27 @@ export default async function UpdatePage({ params }: Props) {
           </div>
         )}
       </div>
+
+      {shared && u.kind !== "planned" && (
+        <Section title="Who this matters to">
+          <div className="card">
+            {matters.length === 0 ? <p className="muted small">It doesn&apos;t touch another team&apos;s current plans.</p> : (
+              <ul className="list-plain">
+                {matters.map((m) => (
+                  <li key={m.planId}>
+                    <div className="item-title"><Channel name={m.channel} slug={m.channelSlug} /> <Link href={`${b}/plans/${m.planId}`}>{m.title}</Link></div>
+                    <div className="meta-line">
+                      <span>{m.part ? <>It touches this part of the plan: &quot;{m.part}&quot;</> : "It touches what this plan is about"}</span>
+                      {m.mine && <Link href={`${b}/proposals/new?plan=${m.planId}&sources=${u.id}&title=${encodeURIComponent(`Act on: ${u.title}`.slice(0, 140))}`}>Propose a change</Link>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="small muted" style={{ marginTop: 10 }}>Worked out from what the update and each plan say, so check before you act.</p>
+          </div>
+        </Section>
+      )}
 
       {shared && (
         <Section title="Who has used this">

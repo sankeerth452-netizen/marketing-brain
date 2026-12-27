@@ -31,8 +31,8 @@ export async function claudeAllowed(brandId: string): Promise<boolean> {
 
 /** Why a feature used plain rules instead of Claude, in the reader's words. */
 export function whyNotClaude(): string {
-  if (!claudeAvailable()) return "Claude isn't connected, so this was put together with simple rules.";
-  return "This month's AI limit has been reached, so this was put together with simple rules.";
+  if (!claudeAvailable()) return "Claude isn't connected, so this was put together inside the app.";
+  return "This month's AI limit has been reached, so this was put together inside the app.";
 }
 
 /** Spend by feature since a date (brand lead only; the page checks). */

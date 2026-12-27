@@ -63,7 +63,7 @@ export default async function OpportunitiesPage({ params, searchParams }: { para
           ))}
         </div>
       )}
-      <p className="small muted" style={{ marginTop: 18 }}>Suggestions are worked out with simple matching on the words records share, so check them before you act. Once saved as a proposal, a suggestion isn&apos;t shown again.</p>
+      <p className="small muted" style={{ marginTop: 18 }}>Suggestions are matched by what each finding and plan is about, so check them before you act. Once saved as a proposal, a suggestion isn&apos;t shown again.</p>
     </>
   );
 }

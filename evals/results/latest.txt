@@ -1,0 +1,72 @@
+Practice questions
+ 35 of 35   100%  Brand chat: right record in the first two points
+ 27 of 27   100%  Brand chat: the answer states the fact
+ 16 of 16   100%  Brand chat: says so when there's nothing, or it's about fees
+ 13 of 14    93%  Done before: right earlier work in the top three
+  8 of 8    100%  Done before: no false alert on new work
+ 12 of 12   100%  Search: right record in the first five
+ 16 of 18    89%  Suggestions: findings worth acting on
+  9 of 10    90%  Suggestions: plans that got a good one
+    points per answer: 1.8
+
+Wide practice set
+ 59 of 61    97%  Brand chat: right record in the first two points
+ 46 of 47    98%  Brand chat: the answer states the fact
+  9 of 9    100%  Brand chat: says so when there's nothing, or it's about fees
+    points per answer: 2.1
+
+Second set
+ 25 of 25   100%  Brand chat: right record in the first two points
+ 23 of 23   100%  Brand chat: the answer states the fact
+  5 of 5    100%  Brand chat: says so when there's nothing, or it's about fees
+ 11 of 12    92%  Done before: right earlier work in the top three
+  6 of 6    100%  Done before: no false alert on new work
+ 10 of 10   100%  Search: right record in the first five
+    points per answer: 1.9
+
+Third set
+ 21 of 24    88%  Brand chat: right record in the first two points
+ 19 of 20    95%  Brand chat: the answer states the fact
+  6 of 6    100%  Brand chat: says so when there's nothing, or it's about fees
+  9 of 9    100%  Done before: right earlier work in the top three
+  7 of 7    100%  Done before: no false alert on new work
+ 10 of 10   100%  Search: right record in the first five
+    points per answer: 2.0
+
+Unseen set (totals only)
+ 24 of 30    80%  Brand chat: right record in the first two points
+ 23 of 28    82%  Brand chat: the answer states the fact
+  6 of 7     86%  Brand chat: says so when there's nothing, or it's about fees
+  8 of 8    100%  Done before: right earlier work in the top three
+  6 of 6    100%  Done before: no false alert on new work
+  9 of 10    90%  Search: right record in the first five
+    points per answer: 1.8
+
+Missed: practice
+- Done before: right earlier work in the top three
+    leah: "Film someone wearing the dress so people see how it fits" -> Size and fit notes on dress pages (0.53) ; Add size and fit notes to the dress product pages (0.52) ; Link the size guide from every dress page (0.42)
+- Suggestions: findings worth acting on
+    Shoot brief: summer linen <- A competitor launched a linen dress at a much lower price
+    Kids' bike size guide <- E-bike searches picked up after the price change
+- Suggestions: plans that got a good one
+    Kids' bike search ads: nothing
+
+Missed: wide practice set
+- Brand chat: right record in the first two points
+    leah: "What sort of video keeps people watching?" -> "Fit demonstration video in ads" was reviewed on 22 June, and the result was inconclusive. Click-through rose slightly, but the test ran on too few impressions to tell (i | Reviewed result: Fit demonstration video in ads ; Gift reels with the price on screen got more saves
+    tom: "Are more people looking up how to look after their knitwear?" -> SEO, 10 Oct: Shorter knitwear product titles lost some search traffic. After shortening knitwear product titles, visits from search fell about 9% over four weeks (illustr | Shorter knitwear product titles lost some search traffic ; Reviewed result: Shorter knitwear product titles
+- Brand chat: the answer states the fact
+    leah: "What sort of video keeps people watching?" -> "Fit demonstration video in ads" was reviewed on 22 June, and the result was inconclusive. Click-through rose slightly, but the test ran on too few impressions to tell (i | Reviewed result: Fit demonstration video in ads ; Gift reels with the price on screen got more saves
+
+Missed: second set
+- Done before: right earlier work in the top three
+    tom: "Snip footage for the newsletter" -> nothing
+
+Missed: third set
+- Brand chat: right record in the first two points
+    leah: "Do close-up shots of the cloth do well?" -> Social, 25 Dec: Linen shoot booked for 3 Jan 2027. Current plan: the linen dress styled three ways, a daylight fabric close-up, and behind the scenes. 2 more records on t | Linen shoot booked for 3 Jan 2027 ; Social plan: Shoot brief: summer linen
+    ben: "Are more people looking for us by name?" -> SEO, 10 Oct: Shorter knitwear product titles lost some search traffic. The longer titles carried fabric words people search for, like merino and lambswool. 1 more record  | Shorter knitwear product titles lost some search traffic ; Reviewed result: Shorter knitwear product titles
+    leah: "Has the search team tested anything with discounts?" -> Yes. This was turned down on 27 Nov: lead the gift ads with 20% off. The reason given: the promotion has ended, and the email test found fabric-led lines did better. Keep | Decision: Lead the gift ads with 20% off ; Countdown posts beat product grids in the Black Friday teaser test
+- Brand chat: the answer states the fact
+    ben: "Are more people looking for us by name?" -> SEO, 10 Oct: Shorter knitwear product titles lost some search traffic. The longer titles carried fabric words people search for, like merino and lambswool. 1 more record  | Shorter knitwear product titles lost some search traffic ; Reviewed result: Shorter knitwear product titles
+

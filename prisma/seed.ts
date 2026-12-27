@@ -6,6 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { syncSource } from "../src/lib/data/analytics";
 import { todayIn } from "../src/lib/dates";
 import { MORE_PEOPLE, seedLivedIn } from "./livedIn";
+import { seedPilot } from "./pilot";
 import { PEOPLE, seedAccountReview, seedWorld } from "./world";
 
 /** Six months of history on top of the demo, then fresh sample figures so new pages have numbers. */
@@ -29,13 +30,14 @@ async function main() {
     if ((await db.brand.count()) > 0) {
       // A demo database from an earlier version: add the demo records for newer features, if missing.
       const isDemo = (await db.brand.count({ where: { slug: { in: ["wrenfield", "kestrel"] } } })) === 2;
-      const added = isDemo ? (await seedAccountReview(db)) + (await addHistory(db)) : 0;
+      const added = isDemo ? (await seedAccountReview(db)) + (await addHistory(db)) + (await seedPilot(db)) : 0;
       console.log(added ? `Added ${added} demo records for newer features.` : "The database already has data. Run `npm run db:reset` to start again from the demo data.");
       return;
     }
     const w = await seedWorld(db);
     for (const id of Object.values(w.sources)) await syncSource(id);
     await addHistory(db);
+    await seedPilot(db);
     const url = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3100";
     console.log(`Demo data ready. Sign in at ${url}/sign-in as any of:`);
     for (const p of [...PEOPLE, ...MORE_PEOPLE]) console.log(`  ${p.email.padEnd(26)} ${p.name}`);

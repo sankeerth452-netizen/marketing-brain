@@ -13,7 +13,7 @@ import { AskFields } from "./AskFields";
 
 export const metadata: Metadata = { title: "Brand chat" };
 
-const STARTERS = ["What are the other teams seeing that should change my plan?", "What are we aiming for now?", "What changed across channels this week?", "Have we tried anything like this before, and what happened?"];
+const STARTERS = ["What are the other teams seeing that should change my plan?", "What are we aiming for now?", "What changed across channels this week?", "What worked best this year?", "What are shoppers asking about?"];
 
 export default async function ChatPage({ params, searchParams }: { params: Promise<{ brand: string }>; searchParams: Promise<{ q?: string }> }) {
   const v = await viewerFor((await params).brand);
@@ -24,7 +24,7 @@ export default async function ChatPage({ params, searchParams }: { params: Promi
   return (
     <>
       <PageHead title="Brand chat" sub="Ask about what every team is doing. Answers use only records you're allowed to see, cite each one with its date, and keep what was seen apart from ideas to test. Finance records are never used." />
-      {!claudeAvailable() && <p className="callout warn" style={{ marginBottom: 16 }}>Answers are put together from the records with simple rules for now. Connecting Claude gives fuller, written recommendations.</p>}
+      {!claudeAvailable() && <p className="callout" style={{ marginBottom: 16 }}>Answers are found and written inside this app, so questions never leave it and cost nothing. Connecting Claude adds fuller written advice.</p>}
       <section className="card quick-card">
         <div>
           <h2>Catch up in one click</h2>

@@ -1,4 +1,6 @@
-// Background jobs, run nightly and weekly by scripts/jobs.ts (a Render cron job in production).
+// Background jobs. Two ways to start them: scripts/jobs.ts on a schedule, or the first visit to a brand
+// each day (runDueWork), which needs no scheduler and so works on free hosting. JobRun keeps one row per
+// brand and day, so the two never do the same day's work twice.
 // Every job is safe to rerun: notices are unique per person, kind and record; invoice drafts are
 // unique per occurrence; analytics syncs replace the days they cover; imports are keyed by source ID.
 import type { Viewer } from "../access/viewer";
@@ -106,34 +108,79 @@ export async function weeklyDigest(brandId: string, asOf?: Date): Promise<number
 
 export type JobReport = Record<string, Record<string, unknown>>;
 
-/** Everything that runs each night, brand by brand. One brand's failure doesn't stop the others. */
-export async function runNightly(): Promise<JobReport> {
-  const report: JobReport = {};
-  for (const b of await db.brand.findMany({ select: { id: true, slug: true } })) {
-    const r: Record<string, unknown> = {};
-    try {
-      const sources = await db.analyticsSource.findMany({ where: { brandId: b.id } });
-      r.analytics = await Promise.all(sources.map(async (s) => ({ source: s.kind, ...(await syncSource(s.id)) })));
-      r.brandAssistant = await pullFeed(b.slug).catch((e: Error) => ({ error: e.message }));
-      r.reviewNotices = await reviewNotifications(b.id);
-      r.staleNotices = await staleNotifications(b.id);
-      r.invoiceDrafts = await generateInvoiceDrafts(b.id);
-    } catch (e) {
-      r.error = e instanceof Error ? e.message : String(e);
-    }
-    report[b.slug] = r;
+type BrandRef = { id: string; slug: string; timezone: string };
+const brandRef = { id: true, slug: true, timezone: true } as const;
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** One brand's daily work. A step that fails is reported and doesn't stop the others. */
+async function dailyWork(b: BrandRef): Promise<Record<string, unknown>> {
+  const r: Record<string, unknown> = {};
+  const step = async (name: string, run: () => Promise<unknown>) => {
+    r[name] = await run().catch((e) => ({ error: errorText(e) }));
+  };
+  await step("analytics", async () => {
+    const sources = await db.analyticsSource.findMany({ where: { brandId: b.id } });
+    return Promise.all(sources.map(async (s) => ({ source: s.kind, ...(await syncSource(s.id)) })));
+  });
+  await step("brandAssistant", () => pullFeed(b.slug));
+  await step("reviewNotices", () => reviewNotifications(b.id));
+  await step("staleNotices", () => staleNotifications(b.id));
+  await step("invoiceDrafts", () => generateInvoiceDrafts(b.id));
+  return r;
+}
+const weeklyWork = async (b: BrandRef) => ({ digests: await weeklyDigest(b.id) });
+
+const mondayOf = (d: Date) => new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000);
+/** A run that hasn't finished after this long is taken to have died, and may be started again. */
+const STUCK_MS = 15 * 60_000;
+
+/** Do a brand's work for the period unless it's already done (or being done). `force` does it again. */
+async function runOnce(b: BrandRef, kind: "daily" | "weekly", force: boolean): Promise<Record<string, unknown> | null> {
+  const t = todayIn(b.timezone);
+  const where = { brandId_kind_day: { brandId: b.id, kind, day: kind === "daily" ? t : mondayOf(t) } };
+  const started = await db.jobRun.createMany({ data: [where.brandId_kind_day], skipDuplicates: true });
+  if (!started.count) {
+    const again = await db.jobRun.updateMany({ where: { ...where.brandId_kind_day, ...(force ? {} : { finishedAt: null, startedAt: { lt: new Date(Date.now() - STUCK_MS) } }) }, data: { startedAt: new Date(), finishedAt: null } });
+    if (!again.count) return null;
   }
+  const report = await (kind === "daily" ? dailyWork(b) : weeklyWork(b)).catch((e) => ({ error: errorText(e) }));
+  await db.jobRun.update({ where, data: { finishedAt: new Date(), report: JSON.parse(JSON.stringify(report)) } });
   return report;
 }
 
-export async function runWeekly(): Promise<JobReport> {
+async function runAll(kind: "daily" | "weekly"): Promise<JobReport> {
   const report: JobReport = {};
-  for (const b of await db.brand.findMany({ select: { id: true, slug: true } })) {
-    try {
-      report[b.slug] = { digests: await weeklyDigest(b.id) };
-    } catch (e) {
-      report[b.slug] = { error: e instanceof Error ? e.message : String(e) };
-    }
-  }
+  for (const b of await db.brand.findMany({ select: brandRef })) report[b.slug] = (await runOnce(b, kind, true)) ?? {};
   return report;
 }
+/** Everything that runs each night, brand by brand. */
+export const runNightly = () => runAll("daily");
+export const runWeekly = () => runAll("weekly");
+
+/** The last day each brand was checked by this server, so most visits don't even ask the database. */
+const checked = new Map<string, string>();
+
+/** Called after a page of the brand has been sent: do today's and this week's work if nobody has yet. */
+export async function runDueWork(brandId: string): Promise<{ daily: boolean; weekly: boolean }> {
+  const b = await db.brand.findUniqueOrThrow({ where: { id: brandId }, select: brandRef });
+  const day = toDay(todayIn(b.timezone));
+  if (checked.get(brandId) === day) return { daily: false, weekly: false };
+  checked.set(brandId, day);
+  try {
+    const daily = await runOnce(b, "daily", false);
+    const weekly = await runOnce(b, "weekly", false);
+    return { daily: !!daily, weekly: !!weekly };
+  } catch (e) {
+    checked.delete(brandId); // the database was unreachable, say: let the next visit try again
+    throw e;
+  }
+}
+
+/** Brand staff press "Run now". */
+export async function runDailyNow(v: Viewer): Promise<Record<string, unknown>> {
+  return (await runOnce({ id: v.brandId, slug: v.brandSlug, timezone: v.brandTimezone }, "daily", true)) ?? {};
+}
+
+export const lastDailyRun = (v: Viewer) => db.jobRun.findFirst({ where: { brandId: v.brandId, kind: "daily", finishedAt: { not: null } }, orderBy: { day: "desc" } });
+/** For tests: forget which brands were checked today. */
+export const forgetChecks = () => checked.clear();

@@ -6,6 +6,7 @@
 import type { AnalyticsSource, Launch, SourceKind } from "@prisma/client";
 import { z } from "zod";
 import { can, type Viewer } from "../access/viewer";
+import { readFigures } from "../analytics/files";
 import { fetchGa4, fetchSearchConsole, METRIC_DEFINITIONS, sampleRows, serviceAccount, type MetricRow } from "../analytics/google";
 import { daysBetween, parseDay, formatDay, toDay, todayIn } from "../dates";
 import { db } from "../db";
@@ -20,6 +21,8 @@ const METRIC_SOURCE: Record<string, SourceKind[]> = { sessions: ["ga4", "sample"
 export const SETTLING_DAYS = 2;
 const FIRST_SYNC_DAYS = 400; // Google keeps about 16 months
 const RESYNC_DAYS = 3;
+/** The property of a source whose figures came from files, so there is nothing to refresh. */
+export const UPLOADED = "Uploaded files";
 
 export async function listSources(v: Viewer) {
   const rows = await db.analyticsSource.findMany({ where: { brandId: v.brandId }, include: { runs: { orderBy: { startedAt: "desc" }, take: 5 }, notes: { orderBy: { day: "desc" } } }, orderBy: { createdAt: "asc" } });
@@ -89,6 +92,7 @@ async function fetchRows(s: AnalyticsSource, from: string, to: string): Promise<
  */
 export async function syncSource(sourceId: string, range?: { from: Date; to: Date }, fetcher: typeof fetchRows = fetchRows): Promise<{ ok: boolean; rows: number; error?: string }> {
   const s = await db.analyticsSource.findUniqueOrThrow({ where: { id: sourceId } });
+  if (s.property === UPLOADED) return { ok: true, rows: 0 };
   const yesterday = addDays(todayIn(s.timezone), -1);
   const from = range?.from ?? (s.dataThrough ? addDays(s.dataThrough, -RESYNC_DAYS) : addDays(yesterday, -FIRST_SYNC_DAYS));
   const to = range?.to ?? yesterday;
@@ -123,9 +127,61 @@ export async function syncNow(v: Viewer, sourceId: string): Promise<Result<{ row
   if (!can(v, "manage_data")) return fail("Only the brand team can sync data.");
   const s = await db.analyticsSource.findFirst({ where: { id: sourceId, brandId: v.brandId } });
   if (!s) return missing();
+  if (s.property === UPLOADED) return fail("These figures came from a file. Upload a newer file to bring them up to date.");
   if (s.kind !== "sample" && !serviceAccount()) return fail("Google access isn't set up yet. Ask whoever runs the app to add the Google service account.");
   const r = await syncSource(sourceId);
   return r.ok ? ok({ rows: r.rows }) : fail(`The sync didn't finish: ${r.error}`);
+}
+
+/**
+ * Bring in figures from an exported file. Each day, page and figure in the file replaces what was
+ * there, so uploading the same or an overlapping file again never doubles anything.
+ */
+export async function importFigures(v: Viewer, text: string, page?: string): Promise<Result<{ figures: number; days: number; from: string; to: string; skipped: number }>> {
+  if (!can(v, "manage_data")) return fail("Only the brand team can upload figures.");
+  if (!text.trim()) return fail("Choose a file to upload (up to 5 MB).");
+  let file;
+  try {
+    file = readFigures(text, page);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "That file couldn't be read.");
+  }
+  const t = toDay(today(v));
+  const rows = file.rows.filter((r) => r.day <= t);
+  if (!rows.length) return fail("Every date in this file is in the future.");
+  if (rows.length > 200_000) return fail("That file is too big. Export a shorter period, or fewer pages.");
+  const byKind = new Map<"ga4" | "search_console", MetricRow[]>();
+  for (const r of rows) {
+    const kind = r.metric === "clicks" || r.metric === "impressions" ? "search_console" : "ga4";
+    byKind.set(kind, [...(byKind.get(kind) ?? []), r]);
+  }
+  const days = [...new Set(rows.map((r) => r.day))].sort();
+  for (const [kind, mine] of byKind) {
+    const s = await db.analyticsSource.upsert({
+      where: { brandId_kind_property: { brandId: v.brandId, kind, property: UPLOADED } },
+      create: { brandId: v.brandId, kind, property: UPLOADED, timezone: v.brandTimezone },
+      update: {},
+      select: { id: true },
+    });
+    const dates = [...new Set(mine.map((r) => r.day))].sort();
+    await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${s.id}))`;
+        await tx.metricDaily.deleteMany({
+          where: { sourceId: s.id, day: { gte: new Date(`${dates[0]}T00:00:00Z`), lte: new Date(`${dates.at(-1)}T00:00:00Z`) }, page: { in: [...new Set(mine.map((r) => r.page))] }, metric: { in: [...new Set(mine.map((r) => r.metric))] } },
+        });
+        for (let i = 0; i < mine.length; i += 5000) {
+          await tx.metricDaily.createMany({ data: mine.slice(i, i + 5000).map((r) => ({ sourceId: s.id, day: new Date(`${r.day}T00:00:00Z`), page: r.page, metric: r.metric, value: r.value })), skipDuplicates: true });
+        }
+        const last = await tx.metricDaily.aggregate({ where: { sourceId: s.id }, _max: { day: true } });
+        await tx.analyticsSource.update({ where: { id: s.id }, data: { status: "ok", lastSuccessAt: new Date(), dataThrough: last._max.day, lastError: null } });
+        await tx.syncRun.create({ data: { sourceId: s.id, fromDay: new Date(`${dates[0]}T00:00:00Z`), toDay: new Date(`${dates.at(-1)}T00:00:00Z`), status: "ok", finishedAt: new Date(), rows: mine.length } });
+      },
+      { timeout: 60_000 },
+    );
+    await recordAudit({ brandId: v.brandId, userId: v.userId, action: "analytics.figures_uploaded", recordType: "AnalyticsSource", recordId: s.id, detail: { rows: mine.length, from: dates[0], to: dates.at(-1)! } });
+  }
+  return ok({ figures: rows.length, days: days.length, from: days[0], to: days.at(-1)!, skipped: file.skipped });
 }
 
 /** Days in a range that have no figures at all. */
@@ -157,6 +213,19 @@ export type LaunchReport = {
 };
 
 const MIN_VOLUME: Record<string, number> = { sessions: 200, clicks: 100, impressions: 1000, conversions: 30 };
+
+/** The source to read a launch's figures from: a real one that covers these pages, before the sample. */
+async function sourceFor(brandId: string, metric: string, pages: string[]) {
+  const sources = await db.analyticsSource.findMany({ where: { brandId, kind: { in: METRIC_SOURCE[metric] ?? [] }, dataThrough: { not: null } }, orderBy: { createdAt: "asc" } });
+  const rank = (s: AnalyticsSource) => (s.kind === "sample" ? 2 : s.property === UPLOADED ? 1 : 0);
+  sources.sort((a, b) => rank(a) - rank(b));
+  for (const s of sources) {
+    const covered = await db.metricDaily.findFirst({ where: { sourceId: s.id, metric, OR: pages.flatMap((p) => [{ page: p }, { page: { startsWith: p.endsWith("/") ? p : `${p}/` } }]) }, select: { id: true } });
+    if (covered) return s;
+  }
+  return sources[0] ?? null;
+}
+
 const pageMatches = (page: string, targets: string[]) => targets.some((t) => page === t || page.startsWith(t.endsWith("/") ? t : `${t}/`) || page === `${t}/`);
 
 async function sum(sourceId: string, metric: string, pages: string[], from: Date, to: Date) {
@@ -171,15 +240,14 @@ export async function launchReport(v: Viewer, launch: Pick<Launch, "id" | "targe
   const base: LaunchReport = { metric: launch.metric, definition: METRIC_DEFINITIONS[launch.metric] ?? "", source: null, dataThrough: null, pages, baseline: null, current: null, change: null, newPage: launch.comparison === "new_page", flags: [] };
   if (!launch.releasedOn) return { ...base, flags: [{ kind: "not_released", text: "Not released yet. Figures start from the release date." }] };
   if (!pages.length) return { ...base, flags: [{ kind: "no_data", text: "This change isn't on a web page, so there are no site figures to compare. Record the result by hand." }] };
-  const sources = await db.analyticsSource.findMany({ where: { brandId: v.brandId, kind: { in: METRIC_SOURCE[launch.metric] ?? [] }, dataThrough: { not: null } }, orderBy: { kind: "asc" } });
-  const src = sources.find((s) => s.kind !== "sample") ?? sources[0];
+  const src = await sourceFor(v.brandId, launch.metric, pages);
   if (!src) return { ...base, flags: [{ kind: "no_data", text: "No data source for this figure yet. Connect one on the Data page." }] };
   const t = today(v);
   const released = launch.releasedOn;
   const lastFull = src.dataThrough! < addDays(t, -1) ? src.dataThrough! : addDays(t, -1);
   const currentTo = launch.reviewOn && launch.reviewOn < lastFull ? launch.reviewOn : lastFull;
   const days = daysBetween(released, currentTo) + 1;
-  const out: LaunchReport = { ...base, source: SOURCE_LABEL[src.kind], dataThrough: toDay(src.dataThrough!) };
+  const out: LaunchReport = { ...base, source: src.property === UPLOADED ? `${SOURCE_LABEL[src.kind]}, from an uploaded file` : SOURCE_LABEL[src.kind], dataThrough: toDay(src.dataThrough!) };
   if (days < 1) return { ...out, flags: [{ kind: "short", text: "Released too recently: there are no full days of figures yet." }] };
   const window = Math.min(days, 28);
   const baselineFrom = addDays(released, -window);
@@ -212,7 +280,7 @@ export async function launchReport(v: Viewer, launch: Pick<Launch, "id" | "targe
 export async function launchSeries(v: Viewer, launch: Pick<Launch, "targets" | "metric" | "releasedOn">, days = 56) {
   const pages = launch.targets.filter((t) => t.startsWith("/"));
   if (!launch.releasedOn || !pages.length) return [];
-  const src = (await db.analyticsSource.findMany({ where: { brandId: v.brandId, kind: { in: METRIC_SOURCE[launch.metric] ?? [] }, dataThrough: { not: null } } })).sort((a, b) => (a.kind === "sample" ? 1 : 0) - (b.kind === "sample" ? 1 : 0))[0];
+  const src = await sourceFor(v.brandId, launch.metric, pages);
   if (!src) return [];
   const from = addDays(launch.releasedOn, -Math.floor(days / 2));
   const rows = await db.metricDaily.findMany({ where: { sourceId: src.id, metric: launch.metric, day: { gte: from, lte: src.dataThrough! } }, select: { day: true, page: true, value: true } });

@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "eval": "EVAL_REPORT=1 vitest run tests/quality.test.ts",
     "check": "npm run typecheck && npm run lint && npm test",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose stop",
@@ -19,7 +20,7 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
     "db:reset": "prisma migrate reset --force",
-    "db:test:prepare": "dotenv -e .env.test -- prisma migrate deploy",
+    "db:test:prepare": "dotenv -e .env.test -- tsx scripts/prepare-test-dbs.ts",
     "brand:create": "tsx --env-file-if-exists=.env scripts/brand.ts",
     "jobs": "tsx --env-file-if-exists=.env scripts/jobs.ts"
   },

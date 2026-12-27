@@ -36,7 +36,7 @@ async function withClaude<T>(v: Viewer, feature: string, rules: () => T | Promis
     await recordUsage(v.brandId, v.userId, feature, usage);
     return { value, provider: "claude", note: CLAUDE_NOTE };
   } catch {
-    return { value: await rules(), provider: "builtin", note: "Claude couldn't write this just now, so it was put together with simple rules. Check it before saving." };
+    return { value: await rules(), provider: "builtin", note: "Claude couldn't write this just now, so it was put together inside the app. Check it before saving." };
   }
 }
 

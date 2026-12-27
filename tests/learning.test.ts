@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { findViewer } from "@/lib/data/memberships";
 import { createLaunch, getLaunch, recordInsightUse, recordOutcome, releaseLaunch, traceUse, usesOfUpdate } from "@/lib/data/launches";
 import { createProposal, decideProposal, routeProposal } from "@/lib/data/proposals";
-import { findSimilar, recordSimilarityChoice, words } from "@/lib/data/similarity";
+import { terms } from "@/lib/ai/words";
+import { findSimilar, recordSimilarityChoice } from "@/lib/data/similarity";
 import { createTask, updateTask } from "@/lib/data/tasks";
 import { addDays } from "@/lib/data/shared";
 import { toDay, todayIn } from "@/lib/dates";
@@ -70,7 +71,8 @@ describe("have we done this before?", () => {
   });
 
   it("stems and groups words", () => {
-    expect(words("Improve sizing guidance")).toEqual(expect.arrayContaining(["improve", "size", "guide"]));
+    expect(terms("Improve sizing guidance").map((t) => t.key)).toEqual(["fit", "guide"]);
+    expect(terms("Text people who left items in their basket").map((t) => t.key)).toEqual(expect.arrayContaining(["sms", "abandon", "cart"]));
   });
 });
 

@@ -100,7 +100,7 @@ export async function importBrief(v: Viewer, raw: unknown, key: string): Promise
       extracted = value;
     } catch (e) {
       extracted = readBriefWithRules(p.data.body, channels.map((c) => c.slug));
-      note = e instanceof ClaudeDeclined ? "This brief couldn't be read automatically; it was read with simple rules instead." : "Claude was unavailable; the brief was read with simple rules instead.";
+      note = e instanceof ClaudeDeclined ? "This brief couldn't be read automatically; it was read inside the app instead." : "Claude was unavailable; the brief was read inside the app instead.";
     }
   } else extracted = readBriefWithRules(p.data.body, channels.map((c) => c.slug));
 

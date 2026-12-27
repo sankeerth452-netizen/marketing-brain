@@ -1,6 +1,7 @@
 // The brand lead's weekly view: what launches soon, what is blocked or unowned, which channels have
 // gone quiet, what is waiting on a decision, what one team learned from another, which results are
 // due for review, and earlier inconclusive results that bear on work in progress.
+import { index } from "../ai/rank";
 import type { Viewer } from "../access/viewer";
 import { daysBetween } from "../dates";
 import { db } from "../db";
@@ -8,7 +9,6 @@ import { campaignBoard, listPlans, type Conflict } from "./campaigns";
 import { crossChannelUses } from "./launches";
 import { listProposals, OPEN_STATUSES } from "./proposals";
 import { addDays, today } from "./shared";
-import { words } from "./similarity";
 import { channelFreshness } from "./updates";
 
 export async function weeklyView(v: Viewer) {
@@ -42,12 +42,12 @@ export async function weeklyView(v: Viewer) {
     for (const x of board?.conflicts ?? []) conflicts.push({ ...x, campaignId: c.id, campaignName: c.name });
   }
 
-  // Earlier inconclusive results that share words with work in progress.
+  // Earlier inconclusive results on the same idea as work in progress.
   const live = [...openTasks.map((x) => ({ id: x.id, title: x.title, text: `${x.title} ${x.detail}`, kind: "task" as const })), ...plans.filter((p) => p.scope === "brand_shared").map((p) => ({ id: p.id, title: p.current.title, text: `${p.current.title} ${p.current.brief}`, kind: "plan" as const }))];
+  const inProgress = index(live.map((l) => ({ item: l, title: l.title, text: l.text })));
   const resurfaced = inconclusive
     .map((o) => {
-      const ow = new Set(words(`${o.title} ${o.summary}`));
-      const related = live.filter((l) => words(l.text).filter((w) => ow.has(w)).length >= 2);
+      const related = inProgress.search(o.title, { limit: 3, min: 0.42 }).filter((r) => r.shared.length >= 2).map((r) => r.item);
       return { outcome: o, related };
     })
     .filter((x) => x.related.length);

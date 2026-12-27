@@ -108,13 +108,29 @@ export async function assistantFreshness(v: Viewer) {
   return { count, lastImportAt: lastImport?.createdAt ?? null, lastReport: lastImport?.detail ?? null, datasetVersion: latest?.datasetVersion ?? null, newestObservation: latest?.observedOn ?? null };
 }
 
-/** For the nightly job: pull from the configured feed, if there is one. */
-export async function pullFeed(brandSlug: string): Promise<ImportReport | null> {
+/** Everything the feed has for a brand, or null when no feed is set up or it doesn't know the brand. */
+async function readFeed(brandSlug: string): Promise<unknown[] | null> {
   const url = process.env.BRAND_ASSISTANT_URL;
   if (!url) return null;
-  const res = await fetch(`${url.replace(/\/$/, "")}/brands/${encodeURIComponent(brandSlug)}/signals`, { headers: process.env.BRAND_ASSISTANT_TOKEN ? { Authorization: `Bearer ${process.env.BRAND_ASSISTANT_TOKEN}` } : {} });
+  const res = await fetch(`${url.replace(/\/$/, "")}/brands/${encodeURIComponent(brandSlug)}/signals`, {
+    headers: process.env.BRAND_ASSISTANT_TOKEN ? { Authorization: `Bearer ${process.env.BRAND_ASSISTANT_TOKEN}` } : {},
+    signal: AbortSignal.timeout(20_000),
+  });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Brand Assistant returned ${res.status}`);
   const body = (await res.json()) as { records?: unknown[] } | unknown[];
-  return importAssistantRecords(brandSlug, Array.isArray(body) ? body : (body.records ?? []));
+  return Array.isArray(body) ? body : (body.records ?? []);
+}
+
+/** For the daily job: bring in what's new. */
+export async function pullFeed(brandSlug: string): Promise<ImportReport | null> {
+  const records = await readFeed(brandSlug);
+  return records && importAssistantRecords(brandSlug, records);
+}
+
+/** Read the feed without importing, to see that it answers. */
+export async function checkFeed(brandSlug: string): Promise<number> {
+  const records = await readFeed(brandSlug);
+  if (!records) throw new Error("The feed doesn't know this brand yet.");
+  return records.length;
 }

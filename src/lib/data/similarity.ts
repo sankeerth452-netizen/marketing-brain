@@ -1,11 +1,12 @@
 // "Have we done this before?" Before a task or proposal is saved, look through the same brand's
 // open, finished and dismissed work for something similar, and say why each match came up, how old
-// it is, its status and what happened last time. Matching combines exact page matches, keyword
-// overlap (with simple word stemming) and trigram similarity of titles; when Claude is connected it
-// also checks borderline matches for similar meaning. Only the viewer's brand is ever searched.
+// it is, its status and what happened last time. Matching combines exact page matches with meaning and
+// shared words (lib/ai/rank.ts), so a reworded task is still found; when Claude is connected it also
+// checks borderline matches. Only the viewer's brand is ever searched.
 import { z } from "zod";
 import type { Viewer } from "../access/viewer";
 import { askStructured } from "../ai/claude";
+import { index } from "../ai/rank";
 import { daysBetween } from "../dates";
 import { db } from "../db";
 import { RESULT_LABEL } from "./launches";
@@ -13,27 +14,6 @@ import { PROPOSAL_STATUS_LABEL } from "./proposals";
 import { today } from "./shared";
 import { TASK_STATUS_LABEL } from "./tasks";
 import { claudeAllowed, recordUsage } from "./usage";
-
-const STOP = new Set(
-  "a an and are as at be by for from has have in into is it its of on or our that the their this to was we were will with up out new add make do get set write create update review run check test our your about after before more".split(" "),
-);
-const CANON: Record<string, string> = { sizing: "size", guidance: "guide", guides: "guide", notes: "guide", note: "guide", faqs: "faq", questions: "faq", clip: "video", clips: "video", footage: "video", videos: "video", pages: "page", emails: "email", newsletter: "email", ads: "ad", advert: "ad", adverts: "ad", copywriting: "copy", text: "copy" };
-
-export function words(text: string): string[] {
-  const out = new Set<string>();
-  for (const raw of text.toLowerCase().split(/[^a-z0-9]+/)) {
-    if (raw.length < 2 || STOP.has(raw)) continue;
-    let w = CANON[raw] ?? raw;
-    if (!CANON[raw]) {
-      if (w.length > 5 && w.endsWith("ing")) w = w.slice(0, -3);
-      else if (w.length > 4 && w.endsWith("ed")) w = w.slice(0, -2);
-      else if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) w = w.slice(0, -1);
-    }
-    w = CANON[w] ?? w;
-    if (!STOP.has(w)) out.add(w);
-  }
-  return [...out];
-}
 
 export type Match = {
   type: "task" | "outcome" | "proposal";
@@ -49,36 +29,25 @@ export type Match = {
   prior?: { result: string; summary: string; caveat: string };
 };
 
-type Candidate = { type: Match["type"]; id: string; title: string; text: string; status: string; date: Date; sim: number; prior?: Match["prior"]; samePage?: string; launchId?: string | null };
+/** Clear enough to show. Set from the scored questions in evals/: unrelated work stays under it. */
+const LIKELY = 0.42;
+/** Worth asking Claude about, when it's connected. */
+const POSSIBLE = 0.3;
+
+type Candidate = { type: Match["type"]; id: string; title: string; text: string; status: string; date: Date; prior?: Match["prior"]; samePage?: string; launchId?: string | null };
 
 /** Find similar work on this brand. `targets` are pages or campaign IDs the new work affects. */
 export async function findSimilar(v: Viewer, draft: { title: string; detail?: string; targets?: string[] }, opts: { excludeTaskId?: string; useClaude?: boolean } = {}): Promise<Match[]> {
   const title = draft.title.trim();
   if (title.length < 4) return [];
-  const qWords = words(`${title} ${draft.detail ?? ""}`);
-  const titleWords = words(title);
-  const orQuery = qWords.map((w) => w.replace(/[^a-z0-9]/g, "")).filter(Boolean).join(" | ");
   const t = today(v);
 
-  const tasks = await db.$queryRaw<{ id: string; title: string; detail: string; status: string; createdAt: Date; launchId: string | null; sim: number }[]>`
-    SELECT id, title, detail, status::text AS status, "createdAt", "launchId", similarity(title, ${title}) AS sim
-    FROM "Task"
-    WHERE "brandId" = ${v.brandId}
-      AND id <> ${opts.excludeTaskId ?? ""}
-      AND (similarity(title, ${title}) > 0.15 OR (${orQuery} <> '' AND to_tsvector('english', title || ' ' || detail) @@ to_tsquery('english', ${orQuery || "x"})))
-    ORDER BY sim DESC LIMIT 40`;
-  const outcomes = await db.$queryRaw<{ id: string; title: string; summary: string; caveat: string; result: string; reviewedOn: Date; launchId: string | null; sim: number }[]>`
-    SELECT id, title, summary, caveat, result::text AS result, "reviewedOn", "launchId", similarity(title, ${title}) AS sim
-    FROM "Outcome"
-    WHERE "brandId" = ${v.brandId}
-      AND (similarity(title, ${title}) > 0.15 OR (${orQuery} <> '' AND to_tsvector('english', title || ' ' || summary) @@ to_tsquery('english', ${orQuery || "x"})))
-    ORDER BY sim DESC LIMIT 20`;
-  const proposals = await db.$queryRaw<{ id: string; title: string; change: string; status: string; createdAt: Date; decisionNote: string | null; sim: number }[]>`
-    SELECT id, title, change, status::text AS status, "createdAt", "decisionNote", similarity(title, ${title}) AS sim
-    FROM "Proposal"
-    WHERE "brandId" = ${v.brandId} AND status <> 'draft'
-      AND (similarity(title, ${title}) > 0.15 OR (${orQuery} <> '' AND to_tsvector('english', title || ' ' || change) @@ to_tsquery('english', ${orQuery || "x"})))
-    ORDER BY sim DESC LIMIT 20`;
+  // Every earlier piece of work on this brand is compared, newest first if there is a great deal of it.
+  const [tasks, outcomes, proposals] = await Promise.all([
+    db.task.findMany({ where: { brandId: v.brandId, id: { not: opts.excludeTaskId ?? "" } }, orderBy: { createdAt: "desc" }, take: 3000, select: { id: true, title: true, detail: true, status: true, createdAt: true, launchId: true } }),
+    db.outcome.findMany({ where: { brandId: v.brandId }, orderBy: { reviewedOn: "desc" }, take: 1000, select: { id: true, title: true, summary: true, caveat: true, result: true, reviewedOn: true, launchId: true } }),
+    db.proposal.findMany({ where: { brandId: v.brandId, status: { not: "draft" } }, orderBy: { createdAt: "desc" }, take: 1000, select: { id: true, title: true, change: true, status: true, createdAt: true, decisionNote: true } }),
+  ]);
 
   // Exact page or campaign matches through launches.
   const targets = (draft.targets ?? []).map((x) => x.trim()).filter(Boolean);
@@ -91,26 +60,20 @@ export async function findSimilar(v: Viewer, draft: { title: string; detail?: st
     for (const tk of l.tasks) pageFor.set(`task:${tk.id}`, hit);
     if (l.outcome) pageFor.set(`outcome:${l.outcome.id}`, hit);
   }
-  const extraTaskIds = [...pageFor.keys()].filter((k) => k.startsWith("task:")).map((k) => k.slice(5)).filter((id) => !tasks.some((x) => x.id === id) && id !== opts.excludeTaskId);
-  const extraTasks = extraTaskIds.length
-    ? (await db.task.findMany({ where: { id: { in: extraTaskIds }, brandId: v.brandId }, select: { id: true, title: true, detail: true, status: true, createdAt: true, launchId: true } })).map((x) => ({ ...x, status: x.status as string, sim: 0 }))
-    : [];
-
   const launchOutcomes = new Map(
-    (await db.outcome.findMany({ where: { brandId: v.brandId, launchId: { in: [...tasks, ...extraTasks].map((x) => x.launchId).filter((x): x is string => !!x) } }, select: { launchId: true, result: true, summary: true, caveat: true } })).map((o) => [o.launchId!, o]),
+    (await db.outcome.findMany({ where: { brandId: v.brandId, launchId: { not: null } }, select: { launchId: true, result: true, summary: true, caveat: true } })).map((o) => [o.launchId!, o]),
   );
 
   const candidates: Candidate[] = [
-    ...[...tasks, ...extraTasks].map((x) => {
+    ...tasks.map((x) => {
       const o = x.launchId ? launchOutcomes.get(x.launchId) : undefined;
       return {
         type: "task" as const,
         id: x.id,
         title: x.title,
         text: `${x.title} ${x.detail}`,
-        status: TASK_STATUS_LABEL[x.status as keyof typeof TASK_STATUS_LABEL] ?? x.status,
+        status: TASK_STATUS_LABEL[x.status],
         date: x.createdAt,
-        sim: Number(x.sim),
         prior: o ? { result: RESULT_LABEL[o.result], summary: o.summary, caveat: o.caveat } : undefined,
         samePage: pageFor.get(`task:${x.id}`),
       };
@@ -120,10 +83,9 @@ export async function findSimilar(v: Viewer, draft: { title: string; detail?: st
       id: x.id,
       title: x.title,
       text: `${x.title} ${x.summary}`,
-      status: `Reviewed: ${RESULT_LABEL[x.result as keyof typeof RESULT_LABEL]}`,
+      status: `Reviewed: ${RESULT_LABEL[x.result]}`,
       date: x.reviewedOn,
-      sim: Number(x.sim),
-      prior: { result: RESULT_LABEL[x.result as keyof typeof RESULT_LABEL], summary: x.summary, caveat: x.caveat },
+      prior: { result: RESULT_LABEL[x.result], summary: x.summary, caveat: x.caveat },
       samePage: pageFor.get(`outcome:${x.id}`),
       launchId: x.launchId,
     })),
@@ -132,39 +94,38 @@ export async function findSimilar(v: Viewer, draft: { title: string; detail?: st
       id: x.id,
       title: x.title,
       text: `${x.title} ${x.change}`,
-      status: `Proposal: ${PROPOSAL_STATUS_LABEL[x.status as keyof typeof PROPOSAL_STATUS_LABEL]}${x.status === "dismissed" && x.decisionNote ? ` (${x.decisionNote})` : ""}`,
+      status: `Proposal: ${PROPOSAL_STATUS_LABEL[x.status]}${x.status === "dismissed" && x.decisionNote ? ` (${x.decisionNote})` : ""}`,
       date: x.createdAt,
-      sim: Number(x.sim),
     })),
   ];
+
+  // Titles say what the work is; the details of the new work only add to it.
+  const ix = index(candidates.map((c) => ({ item: c, title: c.title, text: c.type === "task" ? "" : c.text })));
+  const byDetail = draft.detail?.trim() ? new Map(ix.search(`${title}. ${draft.detail.slice(0, 600)}`).map((r) => [r.item, r.score])) : null;
+  const ranked = ix
+    .search(title)
+    .map((r) => ({ ...r, score: Math.max(r.score, 0.6 * r.score + 0.4 * (byDetail?.get(r.item) ?? 0)) }))
+    .filter((r) => r.item.samePage || r.score >= POSSIBLE);
 
   // How often has each match been marked "different work"? Noisy matches are pushed down.
   const dismissals = await db.similarityDecision.groupBy({
     by: ["matchType", "matchId"],
-    where: { brandId: v.brandId, choice: "dismissed", matchId: { in: candidates.map((c) => c.id) } },
+    where: { brandId: v.brandId, choice: "dismissed", matchId: { in: ranked.map((r) => r.item.id) } },
     _count: true,
   });
   const dismissedCount = new Map(dismissals.map((d) => [`${d.matchType}:${d.matchId}`, d._count]));
 
   const scored: (Match & { borderline: boolean; text: string })[] = [];
-  for (const c of candidates) {
-    const cWords = words(c.text);
-    const cTitleWords = words(c.title);
-    const shared = titleWords.filter((w) => cTitleWords.includes(w));
-    const sharedAll = qWords.filter((w) => cWords.includes(w));
-    const overlap = shared.length / Math.max(1, Math.min(titleWords.length, cTitleWords.length));
-    let score = Math.max(c.sim, overlap * 0.9);
+  for (const { item: c, score: raw, meaning, shared } of ranked) {
+    let score = Math.min(1, raw);
     const why: string[] = [];
     if (c.samePage) {
       why.push(`Same page or campaign: ${c.samePage}`);
       score = Math.max(score, 0.8);
     }
-    if (c.sim >= 0.6) why.push("Almost the same title");
-    else if (shared.length >= 2) why.push(`Shares the words: ${shared.join(", ")}`);
-    else if (sharedAll.length >= 3) why.push(`Similar details: ${sharedAll.slice(0, 4).join(", ")}`);
-    const strong = c.samePage || c.sim >= 0.45 || (shared.length >= 2 && overlap >= 0.5) || (shared.length >= 3);
-    const borderline = !strong && (c.sim >= 0.25 || shared.length >= 1 || sharedAll.length >= 3);
-    if (!strong && !borderline) continue;
+    if (meaning >= 0.85) why.push("Almost the same title");
+    else if (shared.length >= 2) why.push(`Both are about: ${shared.slice(0, 4).join(", ")}`);
+    else if (score >= LIKELY) why.push(shared.length ? `A similar piece of work (${shared[0]})` : "A similar piece of work, worded differently");
     const n = dismissedCount.get(`${c.type}:${c.id}`) ?? 0;
     if (n >= 3) {
       score *= 0.7;
@@ -173,7 +134,7 @@ export async function findSimilar(v: Viewer, draft: { title: string; detail?: st
     if (c.prior?.result === RESULT_LABEL.inconclusive) why.push("Tried before: the result was inconclusive");
     const base = `/b/${v.brandSlug}`;
     const link = c.type === "task" ? `${base}/tasks/${c.id}` : c.type === "proposal" ? `${base}/proposals/${c.id}` : c.launchId ? `${base}/launches/${c.launchId}` : `${base}/launches`;
-    scored.push({ type: c.type, id: c.id, link, title: c.title, status: c.status, date: c.date, ageDays: daysBetween(c.date, t), why, score, prior: c.prior, borderline, text: c.text });
+    scored.push({ type: c.type, id: c.id, link, title: c.title, status: c.status, date: c.date, ageDays: daysBetween(c.date, t), why, score, prior: c.prior, borderline: !c.samePage && raw < LIKELY, text: c.text });
   }
 
   let keep = scored.filter((m) => !m.borderline);
